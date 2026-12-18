@@ -47,8 +47,10 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 
 **Catalogue**
 - **Recherche** instantanée (insensible à la casse et aux accents, avec anti-rebond).
-- **Catégories repliables** : toucher un en-tête les réduit ; le bouton « Tout réduire / Tout déplier » permet de sauter d'une
-  catégorie à l'autre.
+- **Catégories repliables** : toucher un en-tête les réduit ; « Tout réduire / Tout déplier » permet de sauter d'une
+  catégorie à l'autre (bouton en Direct, menu « Options » en Films et Séries).
+- **Tri** (Films et Séries, menu « Options ») : catégories, récents, mieux notés ou A–Z. Les trois derniers affichent une liste
+  unique. Les films ont aussi un filtre par extension de fichier (mp4, mkv…), pratique pour tester un format.
 - **Fusion des versions** : « TF1 SD / HD / FHD » ou « Film (HD) / Film (4K) » forment une seule ligne ou affiche. Un appui long
   (ou un tap, pour un film ou une série) propose le choix de la version.
 - **Fiche film / série** : affiche, synopsis, note, décor, boutons *Lecture* et *Depuis le début*. Pour une série, les épisodes

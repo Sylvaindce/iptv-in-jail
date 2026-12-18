@@ -15,7 +15,11 @@
 @property (nonatomic) BOOL dirty;                              // à (re)charger à la prochaine apparition
 @property (nonatomic, strong) NSMutableSet<NSString *> *collapsed; // titres des catégories réduites
 @property (nonatomic, strong) UIBarButtonItem *toggleAll;
-@property (nonatomic, strong) UIBarButtonItem *formatBtn;      // debug : filtre par extension de fichier (films)
+@property (nonatomic, strong) UIBarButtonItem *optionsBtn;     // films et séries : tri, format de fichier (debug), tout réduire
+@property (nonatomic) NSInteger sortMode;                      // 0 catégories, 1 récents, 2 mieux notés, 3 A–Z
+@property (nonatomic, copy) NSArray<Channel *> *sortedCache;   // `all` trié selon sortedMode, recalculé seulement si l'un des deux change
+@property (nonatomic, copy) NSArray<Channel *> *sortedBase;
+@property (nonatomic) NSInteger sortedMode;
 @property (nonatomic, copy) NSString *format;                  // extension filtrée, nil = toutes
 @property (nonatomic) CGFloat lastWidth;                       // largeur pour laquelle la taille des cellules a été calculée
 @end
@@ -62,9 +66,9 @@
     self.navigationItem.searchController = self.search;
     self.toggleAll = [[UIBarButtonItem alloc] initWithTitle:@"Tout réduire" style:UIBarButtonItemStylePlain target:self action:@selector(toggleAllSections)];
     self.navigationItem.rightBarButtonItem = self.toggleAll;
-    if ([self.kind isEqualToString:@"movie"]) {
-        self.formatBtn = [[UIBarButtonItem alloc] initWithTitle:@"Format" style:UIBarButtonItemStylePlain target:self action:@selector(pickFormat:)];
-        self.navigationItem.rightBarButtonItems = @[self.toggleAll, self.formatBtn];
+    if (![self live]) {
+        self.optionsBtn = [[UIBarButtonItem alloc] initWithTitle:@"Options" style:UIBarButtonItemStylePlain target:self action:@selector(options:)];
+        self.navigationItem.rightBarButtonItem = self.optionsBtn;
     }
 
     cv.refreshControl = [UIRefreshControl new];
@@ -136,6 +140,40 @@ static NSArray<NSString *> *Exts(Channel *c) {
     return r;
 }
 
+static NSArray<NSString *> *SortTitles(void) { return @[@"Catégories", @"Récents", @"Mieux notés", @"A–Z"]; }
+
+// `all` trié ; mis en cache car trier des dizaines de milliers de lignes à chaque frappe de la recherche serait lent.
+- (NSArray<Channel *> *)sortedAll {
+    if (self.sortedBase == self.all && self.sortedMode == self.sortMode) return self.sortedCache;
+    NSInteger m = self.sortMode;
+    self.sortedCache = [self.all sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(Channel *a, Channel *b) {
+        if (m == 1) return a.added == b.added ? NSOrderedSame : a.added > b.added ? NSOrderedAscending : NSOrderedDescending;
+        if (m == 2) { double x = a.rating.doubleValue, y = b.rating.doubleValue; return x == y ? NSOrderedSame : x > y ? NSOrderedAscending : NSOrderedDescending; }
+        return [a.key compare:b.key];
+    }];
+    self.sortedBase = self.all;
+    self.sortedMode = m;
+    return self.sortedCache;
+}
+
+- (void)options:(UIBarButtonItem *)sender {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Options" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    NSArray *t = SortTitles();
+    for (NSInteger i = 0; i < (NSInteger)t.count; i++)
+        [a addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Tri : %@%@", t[i], i == self.sortMode ? @" ✓" : @""] style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+            self.sortMode = i;
+            [self rebuild];
+            [self.collectionView setContentOffset:CGPointMake(0, -self.collectionView.adjustedContentInset.top) animated:NO];
+        }]];
+    if ([self.kind isEqualToString:@"movie"])
+        [a addAction:[UIAlertAction actionWithTitle:self.format ? [NSString stringWithFormat:@"Format de fichier : %@", self.format] : @"Format de fichier (debug)…" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self pickFormat:sender]; }]];
+    if (!self.sortMode)
+        [a addAction:[UIAlertAction actionWithTitle:[self allCollapsed] ? @"Tout déplier" : @"Tout réduire" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self toggleAllSections]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Annuler" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.barButtonItem = sender;
+    [self presentViewController:a animated:YES completion:nil];
+}
+
 - (void)pickFormat:(UIBarButtonItem *)sender {
     NSCountedSet *n = [NSCountedSet set];
     for (Channel *c in self.all) for (NSString *e in [NSSet setWithArray:Exts(c)]) [n addObject:e];
@@ -154,17 +192,17 @@ static NSArray<NSString *> *Exts(Channel *c) {
     NSString *q = text.length ? FoldedKey(text) : @"";
     NSMutableArray<NSString *> *order = [NSMutableArray array];
     NSMutableDictionary<NSString *, NSMutableArray *> *by = [NSMutableDictionary dictionary];
-    for (Channel *c in self.all) {
+    for (Channel *c in (self.sortMode ? [self sortedAll] : self.all)) {
         if (q.length && ![c.key containsString:q]) continue;
         if (self.format && ![Exts(c) containsObject:self.format]) continue;
-        NSString *g = c.group ?: @"Autres";
+        NSString *g = self.sortMode ? SortTitles()[self.sortMode] : (c.group ?: @"Autres");
         if (!by[g]) { by[g] = [NSMutableArray array]; [order addObject:g]; }
         [by[g] addObject:c];
     }
     NSMutableArray *s = [NSMutableArray array];
     for (NSString *g in order) [s addObject:@{@"title": g, @"items": by[g]}];
     self.sections = s;
-    self.formatBtn.title = self.format ? [NSString stringWithFormat:@"Format : %@", self.format] : @"Format";
+    self.optionsBtn.title = self.sortMode || self.format ? @"Options •" : @"Options";
     self.toggleAll.title = s.count && [self allCollapsed] ? @"Tout déplier" : @"Tout réduire";
     self.empty.text = s.count ? nil : (q.length && self.all.count ? @"Aucun résultat." : self.message);
     [self.collectionView reloadData];
