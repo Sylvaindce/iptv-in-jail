@@ -12,9 +12,9 @@
 
 @implementation AppDelegate
 
-static UINavigationController *Tab(UIViewController *root, NSString *title) {
+static UINavigationController *Tab(UIViewController *root, NSString *title, NSString *icon) {
     UINavigationController *n = [[UINavigationController alloc] initWithRootViewController:root];
-    n.tabBarItem = [[UITabBarItem alloc] initWithTitle:title image:nil tag:0]; // shortcut: onglets sans icône (aucun visuel dans le dépôt)
+    n.tabBarItem = [[UITabBarItem alloc] initWithTitle:title image:TabIcon(icon) tag:0];
     return n;
 }
 
@@ -28,11 +28,11 @@ static UINavigationController *Tab(UIViewController *root, NSString *title) {
     SourcesVC *sources = [SourcesVC new];
     __weak UITabBarController *w = tabs;
     sources.onChange = ^{ [Library.shared reset]; w.selectedIndex = 0; };
-    tabs.viewControllers = @[Tab([HomeVC new], @"Accueil"),
-                             Tab([[ChannelsVC alloc] initWithKind:@"live"], @"Direct"),
-                             Tab([[ChannelsVC alloc] initWithKind:@"movie"], @"Films"),
-                             Tab([[ChannelsVC alloc] initWithKind:@"series"], @"Séries"),
-                             Tab(sources, @"Réglages")];
+    tabs.viewControllers = @[Tab([HomeVC new], @"Accueil", @"home"),
+                             Tab([[ChannelsVC alloc] initWithKind:@"live"], @"Direct", @"live"),
+                             Tab([[ChannelsVC alloc] initWithKind:@"movie"], @"Films", @"movie"),
+                             Tab([[ChannelsVC alloc] initWithKind:@"series"], @"Séries", @"series"),
+                             Tab(sources, @"Réglages", @"settings")];
     tabs.selectedIndex = CurrentSource() ? 0 : 4; // première ouverture : l'écran des sources demande d'ajouter la première
 
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];

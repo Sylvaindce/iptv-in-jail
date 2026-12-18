@@ -5,7 +5,7 @@ ARCHS = arm64
 include $(THEOS)/makefiles/common.mk
 
 APPLICATION_NAME = iptv-in-jail
-iptv-in-jail_FILES = main.m HomeVC.m ChannelsVC.m DetailVC.m SourcesVC.m Library.m Player.m UI.m M3U.m
+iptv-in-jail_FILES = src/main.m src/HomeVC.m src/ChannelsVC.m src/DetailVC.m src/SourcesVC.m src/Library.m src/Player.m src/UI.m src/M3U.m
 iptv-in-jail_FRAMEWORKS = UIKit AVKit AVFoundation CoreMedia ImageIO
 iptv-in-jail_CFLAGS = -fobjc-arc
 

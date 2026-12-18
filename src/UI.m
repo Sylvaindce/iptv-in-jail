@@ -16,6 +16,53 @@ NSString *RatingText(NSString *rating) {
     return v > 0 ? [NSString stringWithFormat:@"★ %.1f", v] : nil;
 }
 
+UIImage *TabIcon(NSString *name) {
+    UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(28, 28)];
+    UIImage *img = [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        UIBezierPath *p = [UIBezierPath bezierPath];
+        p.lineWidth = 2;
+        p.lineCapStyle = kCGLineCapRound;
+        p.lineJoinStyle = kCGLineJoinRound;
+        [UIColor.blackColor setStroke];
+        [UIColor.blackColor setFill];
+        if ([name isEqualToString:@"home"]) {
+            [p moveToPoint:CGPointMake(4, 14)]; [p addLineToPoint:CGPointMake(14, 4)]; [p addLineToPoint:CGPointMake(24, 14)];
+            [p moveToPoint:CGPointMake(7, 12)]; [p addLineToPoint:CGPointMake(7, 24)]; [p addLineToPoint:CGPointMake(21, 24)]; [p addLineToPoint:CGPointMake(21, 12)];
+            [p stroke];
+        } else if ([name isEqualToString:@"live"]) { // télé : écran + antenne
+            UIBezierPath *tv = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(3, 8, 22, 15) cornerRadius:3];
+            tv.lineWidth = 2;
+            [tv stroke];
+            [p moveToPoint:CGPointMake(9, 3)]; [p addLineToPoint:CGPointMake(14, 8)]; [p addLineToPoint:CGPointMake(19, 3)];
+            [p stroke];
+        } else if ([name isEqualToString:@"movie"]) { // pellicule : cadre + perforations
+            UIBezierPath *f = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(4, 4, 20, 20) cornerRadius:3];
+            f.lineWidth = 2;
+            [f stroke];
+            [p moveToPoint:CGPointMake(10, 4)]; [p addLineToPoint:CGPointMake(10, 24)];
+            [p moveToPoint:CGPointMake(18, 4)]; [p addLineToPoint:CGPointMake(18, 24)];
+            [p moveToPoint:CGPointMake(4, 11)]; [p addLineToPoint:CGPointMake(10, 11)];
+            [p moveToPoint:CGPointMake(4, 17)]; [p addLineToPoint:CGPointMake(10, 17)];
+            [p moveToPoint:CGPointMake(18, 11)]; [p addLineToPoint:CGPointMake(24, 11)];
+            [p moveToPoint:CGPointMake(18, 17)]; [p addLineToPoint:CGPointMake(24, 17)];
+            [p stroke];
+        } else if ([name isEqualToString:@"series"]) { // deux cartes empilées
+            UIBezierPath *a = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(3, 10, 18, 14) cornerRadius:3];
+            a.lineWidth = 2;
+            [a stroke];
+            [p moveToPoint:CGPointMake(8, 6)]; [p addLineToPoint:CGPointMake(24, 6)]; [p addLineToPoint:CGPointMake(24, 19)];
+            [p stroke];
+        } else { // réglages : deux curseurs
+            [p moveToPoint:CGPointMake(4, 10)]; [p addLineToPoint:CGPointMake(24, 10)];
+            [p moveToPoint:CGPointMake(4, 19)]; [p addLineToPoint:CGPointMake(24, 19)];
+            [p stroke];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(15, 6, 8, 8)] fill];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(5, 15, 8, 8)] fill];
+        }
+    }];
+    return [img imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+}
+
 UIButton *Pill(NSString *title, BOOL primary) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
     [b setTitle:title forState:UIControlStateNormal];
@@ -189,9 +236,11 @@ CGFloat PosterHeight(CGFloat width) { return ceil(width * 1.5) + 56; }
         _label.font = [UIFont boldSystemFontOfSize:18];
         _label.textColor = UIColor.whiteColor;
         [self addSubview:_label];
+        [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped)]];
     }
     return self;
 }
+- (void)tapped { if (self.onTap) self.onTap(); }
 - (void)layoutSubviews {
     [super layoutSubviews];
     self.label.frame = CGRectMake(16, 0, self.bounds.size.width - 32, self.bounds.size.height);

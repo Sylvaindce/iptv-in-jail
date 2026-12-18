@@ -5,6 +5,8 @@ UIColor *AppBG(void);
 UIColor *AppAccent(void);
 UIColor *ColorForTitle(NSString *s); // couleur stable par titre : fond d'affiche quand l'image manque
 NSString *RatingText(NSString *rating); // "★ 7.5", nil si absente ou nulle
+// Icône d'onglet dessinée en code (pas de SF Symbols avant iOS 13, pas d'assets dans le dépôt) : @"home", @"live", @"movie", @"series", @"settings".
+UIImage *TabIcon(NSString *name);
 UIButton *Pill(NSString *title, BOOL primary);
 
 // Hauteur en pixels des affiches décodées (grille, rangées, fiche) : une seule taille, donc une seule entrée de cache par affiche.
@@ -26,4 +28,5 @@ CGFloat PosterHeight(CGFloat width);
 
 @interface SectionHeader : UICollectionReusableView
 @property (nonatomic, strong) UILabel *label;
+@property (nonatomic, copy) void (^onTap)(void); // toucher l'en-tête (réduire / déplier la section)
 @end

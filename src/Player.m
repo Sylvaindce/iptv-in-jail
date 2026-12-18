@@ -59,9 +59,53 @@ NSArray<Channel *> *ResumeList(void) {
 @interface PlayerVC : AVPlayerViewController
 @property (nonatomic, strong) Channel *channel;
 @property (nonatomic, strong) id ticker;
+@property (nonatomic, strong) AVPlayerItem *watched;
 @end
 
 @implementation PlayerVC
+
+// URL sans identifiants (ils sont dans le chemin chez Xtream) : on garde l'hôte et le nom du fichier, de quoi diagnostiquer.
+static NSString *SafeURL(NSURL *u) {
+    return [NSString stringWithFormat:@"%@://%@%@/…/%@", u.scheme, u.host, u.port ? [NSString stringWithFormat:@":%@", u.port] : @"", u.lastPathComponent];
+}
+
+// Sans ça, un flux illisible laisse un écran noir sans explication.
+- (void)watch:(AVPlayerItem *)item {
+    self.watched = item;
+    [item addObserver:self forKeyPath:@"status" options:0 context:NULL];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(failedToEnd:) name:AVPlayerItemFailedToPlayToEndTimeNotification object:item];
+}
+
+- (void)dealloc {
+    if (self.watched) [self.watched removeObserver:self forKeyPath:@"status"];
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (void)observeValueForKeyPath:(NSString *)k ofObject:(id)o change:(NSDictionary *)c context:(void *)ctx {
+    if (self.watched.status == AVPlayerItemStatusFailed) [self fail:self.watched.error];
+}
+
+- (void)failedToEnd:(NSNotification *)n { [self fail:n.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey]]; }
+
+- (void)fail:(NSError *)e {
+    if (self.presentedViewController) return;
+    NSMutableString *m = [NSMutableString stringWithFormat:@"%@\n(%@ %ld)", e.localizedDescription ?: @"Erreur inconnue", e.domain, (long)e.code];
+    if (e.localizedFailureReason) [m appendFormat:@"\n%@", e.localizedFailureReason];
+    NSError *u = e.userInfo[NSUnderlyingErrorKey];
+    if (u) [m appendFormat:@"\nCause : %@ (%@ %ld)", u.localizedDescription, u.domain, (long)u.code];
+    AVPlayerItemErrorLogEvent *ev = self.watched.errorLog.events.lastObject;
+    if (ev) [m appendFormat:@"\nServeur : HTTP %ld %@", (long)ev.errorStatusCode, ev.errorComment ?: @""];
+    [m appendFormat:@"\n\n%@", SafeURL(self.channel.url)];
+    [m appendString:@"\n\nSi le format est en cause (mkv, avi, HEVC), VLC le lit en général."];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Lecture impossible" message:m preferredStyle:UIAlertControllerStyleAlert];
+    NSURL *v = VLCURL(self.channel.url);
+    if ([UIApplication.sharedApplication canOpenURL:v])
+        [a addAction:[UIAlertAction actionWithTitle:@"Ouvrir dans VLC" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+            [UIApplication.sharedApplication openURL:v options:@{} completionHandler:nil];
+        }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Fermer le lecteur" style:UIAlertActionStyleCancel handler:^(UIAlertAction *x) { [self dismissViewControllerAnimated:YES completion:nil]; }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
 
 - (void)save {
     Remember(self.channel, CMTimeGetSeconds(self.player.currentTime), CMTimeGetSeconds(self.player.currentItem.duration));
@@ -96,7 +140,9 @@ void PlayChannel(UIViewController *from, Channel *ch, BOOL resume) {
     p.channel = ch;
     // Clé non documentée mais stable depuis iOS 5 : fait suivre le User-Agent aux requêtes HLS.
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:ch.url options:@{@"AVURLAssetHTTPHeaderFieldsKey": @{@"User-Agent": kUA}}];
-    p.player = [AVPlayer playerWithPlayerItem:[AVPlayerItem playerItemWithAsset:asset]];
+    AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:asset];
+    [p watch:item];
+    p.player = [AVPlayer playerWithPlayerItem:item];
     NSTimeInterval pos = resume ? ResumePosition(ch) : 0;
     [from presentViewController:p animated:YES completion:^{
         if (pos > 0) [p.player seekToTime:CMTimeMakeWithSeconds(pos, 600)];

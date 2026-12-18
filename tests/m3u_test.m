@@ -1,4 +1,4 @@
-#import "../M3U.h"
+#import "../src/M3U.h"
 #import <assert.h>
 
 int main(void) {

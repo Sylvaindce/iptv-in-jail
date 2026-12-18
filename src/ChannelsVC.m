@@ -13,6 +13,8 @@
 @property (nonatomic, strong) UISearchController *search;
 @property (nonatomic, strong) UILabel *empty;
 @property (nonatomic) BOOL dirty;                              // à (re)charger à la prochaine apparition
+@property (nonatomic, strong) NSMutableSet<NSString *> *collapsed; // titres des catégories réduites
+@property (nonatomic, strong) UIBarButtonItem *toggleAll;
 @property (nonatomic) CGFloat lastWidth;                       // largeur pour laquelle la taille des cellules a été calculée
 @end
 
@@ -28,6 +30,7 @@
         _dirty = YES;
         _all = @[];
         _sections = @[];
+        _collapsed = [NSMutableSet set];
     }
     return self;
 }
@@ -55,6 +58,8 @@
     self.search.obscuresBackgroundDuringPresentation = NO;
     self.search.searchBar.barStyle = UIBarStyleBlack;
     self.navigationItem.searchController = self.search;
+    self.toggleAll = [[UIBarButtonItem alloc] initWithTitle:@"Tout réduire" style:UIBarButtonItemStylePlain target:self action:@selector(toggleAllSections)];
+    self.navigationItem.rightBarButtonItem = self.toggleAll;
 
     cv.refreshControl = [UIRefreshControl new];
     [cv.refreshControl addTarget:self action:@selector(refresh) forControlEvents:UIControlEventValueChanged];
@@ -90,6 +95,7 @@
 // Source changée : on vide l'écran ; le rechargement attend l'apparition de l'onglet (inutile pour les onglets cachés).
 - (void)sourceReset {
     self.all = @[];
+    [self.collapsed removeAllObjects];
     self.dirty = YES;
     self.message = nil;
     [self rebuild];
@@ -131,6 +137,7 @@
     NSMutableArray *s = [NSMutableArray array];
     for (NSString *g in order) [s addObject:@{@"title": g, @"items": by[g]}];
     self.sections = s;
+    self.toggleAll.title = s.count && [self allCollapsed] ? @"Tout déplier" : @"Tout réduire";
     self.empty.text = s.count ? nil : (q.length && self.all.count ? @"Aucun résultat." : self.message);
     [self.collectionView reloadData];
 }
@@ -141,13 +148,27 @@
     [self performSelector:@selector(rebuild) withObject:nil afterDelay:0.25];
 }
 
+// Pendant une recherche tout reste déplié : un résultat ne doit pas se cacher dans une catégorie réduite.
+- (BOOL)isCollapsed:(NSInteger)section {
+    return !self.search.searchBar.text.length && [self.collapsed containsObject:self.sections[section][@"title"]];
+}
+
+- (BOOL)allCollapsed { return self.collapsed.count >= self.sections.count; }
+
+- (void)toggleAllSections {
+    if ([self allCollapsed]) [self.collapsed removeAllObjects];
+    else for (NSDictionary *s in self.sections) [self.collapsed addObject:s[@"title"]];
+    [self rebuild];
+    [self.collectionView setContentOffset:CGPointMake(0, -self.collectionView.adjustedContentInset.top) animated:NO];
+}
+
 - (Channel *)channelAt:(NSIndexPath *)ip { return self.sections[ip.section][@"items"][ip.item]; }
 
 #pragma mark - Collection
 
 - (NSInteger)numberOfSectionsInCollectionView:(UICollectionView *)cv { return self.sections.count; }
 
-- (NSInteger)collectionView:(UICollectionView *)cv numberOfItemsInSection:(NSInteger)s { return [self.sections[s][@"items"] count]; }
+- (NSInteger)collectionView:(UICollectionView *)cv numberOfItemsInSection:(NSInteger)s { return [self isCollapsed:s] ? 0 : [self.sections[s][@"items"] count]; }
 
 - (UICollectionViewCell *)collectionView:(UICollectionView *)cv cellForItemAtIndexPath:(NSIndexPath *)ip {
     PosterCell *c = [cv dequeueReusableCellWithReuseIdentifier:@"p" forIndexPath:ip];
@@ -157,7 +178,15 @@
 
 - (UICollectionReusableView *)collectionView:(UICollectionView *)cv viewForSupplementaryElementOfKind:(NSString *)kind atIndexPath:(NSIndexPath *)ip {
     SectionHeader *h = [cv dequeueReusableSupplementaryViewOfKind:kind withReuseIdentifier:@"h" forIndexPath:ip];
-    h.label.text = self.sections[ip.section][@"title"];
+    NSString *title = self.sections[ip.section][@"title"];
+    h.label.text = [NSString stringWithFormat:@"%@  %@  (%lu)", [self isCollapsed:ip.section] ? @"▸" : @"▾", title, (unsigned long)[self.sections[ip.section][@"items"] count]];
+    __weak ChannelsVC *w = self;
+    h.onTap = ^{
+        if (w.search.searchBar.text.length) return;
+        if ([w.collapsed containsObject:title]) [w.collapsed removeObject:title]; else [w.collapsed addObject:title];
+        w.toggleAll.title = [w allCollapsed] ? @"Tout déplier" : @"Tout réduire";
+        [w.collectionView reloadSections:[NSIndexSet indexSetWithIndex:ip.section]]; // pas de re-regroupement de toute la liste
+    };
     return h;
 }
 
