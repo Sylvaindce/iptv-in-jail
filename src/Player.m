@@ -195,9 +195,26 @@ static NSString *SafeURL(NSURL *u) {
     AVPlayerItemErrorLogEvent *ev = self.watched.errorLog.events.lastObject;
     if (ev) [m appendFormat:@"\nServeur : HTTP %ld %@", (long)ev.errorStatusCode, ev.errorComment ?: @""];
     [m appendFormat:@"\n\n%@", SafeURL(self.channel.url)];
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Détails techniques" message:m preferredStyle:UIAlertControllerStyleAlert];
+    // AVPlayer ne donne ni le corps ni la phrase de la réponse : on redemande les premiers octets pour les lire (une connexion de plus, à la demande seulement).
+    NSString *base = [m stringByAppendingString:@"\n\nRéponse du serveur : …"];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Détails techniques" message:base preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"Retour" style:UIAlertActionStyleCancel handler:^(UIAlertAction *x) { [self showFailure:e]; }]];
     [self presentViewController:a animated:YES completion:nil];
+    NSURL *u2 = [(AVURLAsset *)self.watched.asset URL] ?: self.channel.url;
+    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:u2 cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:8];
+    [r setValue:@"bytes=0-511" forHTTPHeaderField:@"Range"];
+    [[Session() dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *err) {
+        NSHTTPURLResponse *h = [resp isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)resp : nil;
+        NSMutableString *t = [NSMutableString string];
+        if (h) [t appendFormat:@"HTTP %ld", (long)h.statusCode];
+        if (h.allHeaderFields[@"Content-Type"]) [t appendFormat:@" · %@", h.allHeaderFields[@"Content-Type"]];
+        NSString *body = [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]; // nil si c'est de la vidéo
+        body = [body stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (body.length) [t appendFormat:@"\n%@", body.length > 300 ? [body substringToIndex:300] : body];
+        else if (d.length) [t appendString:@"\n(contenu binaire)"];
+        if (err) [t appendFormat:@"\n%@", err.localizedDescription];
+        dispatch_async(dispatch_get_main_queue(), ^{ a.message = [m stringByAppendingFormat:@"\n\nRéponse du serveur : %@", t.length ? t : @"aucune"]; });
+    }] resume];
 }
 
 - (void)save {
