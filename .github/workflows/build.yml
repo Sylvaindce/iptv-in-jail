@@ -45,6 +45,7 @@ jobs:
           { dpkg-scanpackages -m -a iphoneos-arm debs /dev/null; dpkg-scanpackages -m -a iphoneos-arm64 debs /dev/null; } > Packages
           bzip2 -k Packages
           gzip -k Packages
+          cp ../pages/index.html ../assets/logo.png .  # page d'accueil quand on ouvre l'URL du dépôt dans un navigateur
           printf 'Origin: iptv-in-jail\nLabel: iptv-in-jail\nSuite: stable\nVersion: 1.0\nCodename: ios\nArchitectures: iphoneos-arm iphoneos-arm64\nComponents: main\nDescription: Depot iptv-in-jail (iOS 12, et iOS 15 à 17 rootless)\n' > Release
 
       - uses: actions/upload-pages-artifact@v3

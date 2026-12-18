@@ -102,7 +102,7 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 2. Installer le paquet **iptv-in-jail**. Le dépôt contient deux paquets de même nom ; le gestionnaire de paquets garde celui de son architecture (`iphoneos-arm` pour iOS 12, `iphoneos-arm64` pour un jailbreak rootless).
 3. Si l'icône n'apparaît pas, lancer `uicache` ou redémarrer le SpringBoard (le script `postinst` le fait normalement).
 
-Le dépôt est regénéré et publié sur GitHub Pages à chaque push sur `main`. Pour recevoir une mise à jour, la version de
+Le dépôt est regénéré et publié sur GitHub Pages à chaque push sur `main`. Ouvert dans un navigateur, il affiche une page d'accueil (`pages/index.html`) avec l'adresse à copier. Pour recevoir une mise à jour, la version de
 `control` doit avoir été incrémentée.
 
 ---
