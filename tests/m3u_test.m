@@ -62,6 +62,26 @@ int main(void) {
         NSArray<Channel *> *se = ParseXtream(@"series", @[@{@"name": @"Serie", @"series_id": @42}], nil, @"h", @"u", @"p");
         assert(se.count == 1 && se[0].url == nil && [se[0].seriesID isEqualToString:@"42"]);
 
+        // Affiches, notes, ids et dates
+        NSArray<Channel *> *fm = ParseXtream(@"movie", @[@{@"name": @"F", @"stream_id": @5, @"container_extension": @"mp4", @"stream_icon": @"http://i/p.jpg",
+                                                            @"rating": @7.5, @"added": @"1700000000"},
+                                                          @{@"name": @"G", @"stream_id": @6, @"stream_icon": @"nonsense"}], nil, @"h", @"u", @"p");
+        assert([fm[0].image.absoluteString isEqualToString:@"http://i/p.jpg"] && [fm[0].rating isEqualToString:@"7.5"]);
+        assert([fm[0].vodID isEqualToString:@"5"] && fm[0].added == 1700000000 && fm[1].image == nil && fm[1].added == 0);
+        NSArray<Channel *> *fs = ParseXtream(@"series", @[@{@"name": @"S", @"series_id": @1, @"cover": @"http://i/c.jpg", @"plot": @"Synopsis"}], nil, @"h", @"u", @"p");
+        assert([fs[0].image.absoluteString isEqualToString:@"http://i/c.jpg"] && [fs[0].plot isEqualToString:@"Synopsis"] && fs[0].vodID == nil);
+        NSDictionary *vi = ParseXtreamInfo(@{@"info": @{@"plot": @"P", @"rating": @8, @"backdrop_path": @[@"http://i/b.jpg"]}});
+        assert([vi[@"plot"] isEqualToString:@"P"] && [vi[@"rating"] isEqualToString:@"8"] && [[vi[@"backdrop"] absoluteString] isEqualToString:@"http://i/b.jpg"]);
+        assert(ParseXtreamInfo(@"x") == nil && ParseXtreamInfo(@{@"info": @{}}).count == 0);
+        assert([ParseM3U(@"#EXTINF:-1 tvg-logo=\"http://i/l.png\",A\nhttp://h/a\n")[0].image.absoluteString isEqualToString:@"http://i/l.png"]);
+
+        // Données brutes : lues objet par objet, accolades et guillemets dans les noms compris
+        NSArray *raw = @[@{@"name": @"A}{ \"q\" ]", @"stream_id": @1}, @"intrus", @{@"name": @"B", @"stream_id": @2, @"extra": @{@"x": @[@1]}}];
+        NSArray<Channel *> *rm = ParseXtream(@"movie", [NSJSONSerialization dataWithJSONObject:raw options:0 error:nil], nil, @"h", @"u", @"p");
+        assert(rm.count == 2 && [rm[0].name isEqualToString:@"A}{ \"q\" ]"] && [rm[1].name isEqualToString:@"B"]);
+        assert(ParseXtream(@"movie", [@"{\"user_info\":{\"auth\":0}}" dataUsingEncoding:NSUTF8StringEncoding], nil, @"h", @"u", @"p").count == 0);
+        assert(ParseXtream(@"movie", [@"<html>" dataUsingEncoding:NSUTF8StringEncoding], nil, @"h", @"u", @"p").count == 0);
+
         // Épisodes : dict par saison, tri saison puis numéro
         NSDictionary *info = @{@"episodes": @{
             @"2": @[@{@"id": @"21", @"season": @2, @"episode_num": @1, @"title": @"Retour", @"container_extension": @"mp4"}],

@@ -1,5 +1,7 @@
 #import "SourcesVC.h"
 #import "M3U.h"
+#import "Player.h"
+#import "UI.h"
 
 // shortcut: les mots de passe Xtream sont stockés en clair dans NSUserDefaults; passer au Keychain si l'appareil est partagé.
 static NSString *const kSources = @"sources";
@@ -51,6 +53,9 @@ NSDictionary *CurrentSource(void) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"Sources";
+    self.tableView.backgroundColor = AppBG();
+    self.tableView.separatorColor = [UIColor colorWithWhite:0.25 alpha:1];
+    [self addPlayerFooter];
     self.tableView.allowsSelectionDuringEditing = YES; // en mode Modifier, un tap ouvre le formulaire
     self.navigationItem.rightBarButtonItems = @[
         [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(add:)],
@@ -61,6 +66,19 @@ NSDictionary *CurrentSource(void) {
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     if (!self.items.count && !self.prompted) { self.prompted = YES; [self add:self.navigationItem.rightBarButtonItems.firstObject]; }
+}
+
+// Réglage du lecteur sous la liste des sources.
+- (void)addPlayerFooter {
+    UIView *f = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 96)];
+    UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 16, 300, 22)];
+    l.text = @"Lecteur de lecture";
+    l.textColor = UIColor.lightGrayColor;
+    UISegmentedControl *p = PlayerPicker();
+    p.frame = CGRectMake(16, 48, 320, 32);
+    [f addSubview:l];
+    [f addSubview:p];
+    self.tableView.tableFooterView = f;
 }
 
 - (void)reload { self.items = Sources(); [self.tableView reloadData]; }
@@ -140,6 +158,9 @@ NSDictionary *CurrentSource(void) {
         ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"s"];
     NSDictionary *s = self.items[ip.row];
     BOOL x = [s[@"type"] isEqualToString:@"xtream"];
+    c.backgroundColor = [UIColor colorWithWhite:0.12 alpha:1];
+    c.textLabel.textColor = UIColor.whiteColor;
+    c.detailTextLabel.textColor = UIColor.lightGrayColor;
     c.textLabel.text = s[@"name"];
     c.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", x ? @"Xtream" : @"M3U", HostOf(x ? s[@"server"] : s[@"url"]) ?: @""];
     c.accessoryType = [s[@"id"] isEqualToString:CurrentSourceID()] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;

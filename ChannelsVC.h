@@ -1,7 +1,7 @@
 #import <UIKit/UIKit.h>
-#import "M3U.h"
 
-@interface ChannelsVC : UITableViewController
-// Écran figé (épisodes d'une série) : ni source, ni recherche, ni rafraîchissement.
-- (instancetype)initWithChannels:(NSArray<Channel *> *)channels title:(NSString *)title;
+// Catalogue d'un type de contenu (@"live", @"movie" ou @"series") de la source active :
+// grille d'affiches (films, séries) ou liste de logos (direct), regroupées par catégorie.
+@interface ChannelsVC : UICollectionViewController
+- (instancetype)initWithKind:(NSString *)kind;
 @end

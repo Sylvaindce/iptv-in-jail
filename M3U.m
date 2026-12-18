@@ -70,6 +70,12 @@ static NSString *Str(id v) {
     return [v isKindOfClass:NSString.class] ? v : [v isKindOfClass:NSNumber.class] ? [v stringValue] : nil;
 }
 
+static NSURL *ImageURL(id v) {
+    NSString *s = Str(v);
+    NSURL *u = s.length ? [NSURL URLWithString:s] : nil;
+    return [u.scheme hasPrefix:@"http"] ? u : nil;
+}
+
 NSURL *XtreamAPIURL(NSString *server, NSString *user, NSString *pass, NSString *action) {
     NSURLComponents *c = XtreamBase(server, NULL);
     if (!c) return nil;
@@ -96,10 +102,41 @@ static NSURL *MediaURL(NSURLComponents *base, NSString *prefix, NSString *type, 
     return base.URL;
 }
 
+// Appelle `each` pour chaque objet d'un tableau JSON, un par un, en libérant chacun aussitôt.
+// Retourne NO si `data` n'est pas un tableau : l'appelant retombe alors sur le décodage complet.
+static BOOL EachJSONObject(NSData *data, void (^each)(NSDictionary *)) {
+    const char *b = data.bytes;
+    NSUInteger n = data.length, i = 0, start = 0;
+    while (i < n && isspace(b[i])) i++;
+    if (i >= n || b[i] != '[') return NO;
+    int depth = 0;
+    BOOL inString = NO, escaped = NO;
+    for (i++; i < n; i++) {
+        char c = b[i];
+        if (inString) {
+            if (escaped) escaped = NO;
+            else if (c == '\\') escaped = YES;
+            else if (c == '"') inString = NO;
+            continue;
+        }
+        if (c == '"') inString = YES;
+        else if (c == '{' || c == '[') { if (depth++ == 0) start = i; }
+        else if (c == '}' || c == ']') {
+            if (--depth < 0) break; // "]" final
+            if (depth > 0) continue;
+            @autoreleasepool {
+                NSData *piece = [NSData dataWithBytesNoCopy:(void *)(b + start) length:i - start + 1 freeWhenDone:NO];
+                id o = [NSJSONSerialization JSONObjectWithData:piece options:0 error:nil];
+                if ([o isKindOfClass:NSDictionary.class]) each(o);
+            }
+        }
+    }
+    return YES;
+}
+
 NSArray<Channel *> *ParseXtream(NSString *kind, id streams, id cats, NSString *server, NSString *user, NSString *pass) {
     NSURLComponents *base = XtreamBase(server, NULL);
-    NSArray *list = Items(streams);
-    if (!base || !list) return @[];
+    if (!base) return @[];
     BOOL series = [kind isEqualToString:@"series"], movie = [kind isEqualToString:@"movie"];
     NSString *prefix = base.percentEncodedPath;
     NSMutableDictionary *names = [NSMutableDictionary dictionary];
@@ -109,21 +146,47 @@ NSArray<Channel *> *ParseXtream(NSString *kind, id streams, id cats, NSString *s
         if (i && n) names[i] = n;
     }
     NSMutableArray *out = [NSMutableArray array];
-    for (id s in list) {
-        if (![s isKindOfClass:NSDictionary.class]) continue;
+    void (^add)(id) = ^(id s) {
+        if (![s isKindOfClass:NSDictionary.class]) return;
         NSString *sid = Str(s[series ? @"series_id" : @"stream_id"]);
-        if (!sid.length) continue;
+        if (!sid.length) return;
         Channel *ch = [Channel new];
         ch.name = Str(s[@"name"]) ?: sid;
         ch.group = names[Str(s[@"category_id"]) ?: @""] ?: @"Autres";
+        ch.image = ImageURL(s[series ? @"cover" : @"stream_icon"]);
+        ch.rating = Str(s[@"rating"]);
+        ch.plot = Str(s[@"plot"]);
+        ch.added = Str(s[series ? @"last_modified" : @"added"]).integerValue;
+        if (movie) ch.vodID = sid;
         if (series) ch.seriesID = sid;
         else {
             NSString *ext = movie ? PlayableExt(Str(s[@"container_extension"])) : @"m3u8";
             ch.url = MediaURL(base, prefix, movie ? @"movie" : @"live", user, pass, [NSString stringWithFormat:@"%@.%@", Enc(sid), ext]);
         }
         [out addObject:ch];
+    };
+    if ([streams isKindOfClass:NSData.class]) {
+        if (EachJSONObject(streams, add)) return out;
+        streams = [NSJSONSerialization JSONObjectWithData:streams options:0 error:nil];
     }
+    NSArray *list = Items(streams);
+    if (!list) return @[];
+    for (id s in list) add(s);
     return out;
+}
+
+NSDictionary *ParseXtreamInfo(id json) {
+    id i = [json isKindOfClass:NSDictionary.class] ? json[@"info"] : nil;
+    if (![i isKindOfClass:NSDictionary.class]) return nil;
+    id bd = i[@"backdrop_path"]; // tableau ou chaîne selon le panel
+    if ([bd isKindOfClass:NSArray.class]) bd = [bd firstObject];
+    NSMutableDictionary *o = [NSMutableDictionary dictionary];
+    NSString *plot = Str(i[@"plot"]) ?: Str(i[@"description"]), *rating = Str(i[@"rating"]);
+    NSURL *b = ImageURL(bd);
+    if (plot.length) o[@"plot"] = plot;
+    if (rating.length) o[@"rating"] = rating;
+    if (b) o[@"backdrop"] = b;
+    return o;
 }
 
 // Les épisodes sont dans {"1":[ep,...],"2":[...]} ou [[ep,...],...] selon le panel : on aplatit.
@@ -236,6 +299,7 @@ NSArray<Channel *> *ParseM3U(NSString *text) {
             pending.name = TitleOf(line);
             if (!pending.name.length) pending.name = Attr(line, @"tvg-name") ?: @"";
             pending.group = Attr(line, @"group-title") ?: @"Autres";
+            pending.image = ImageURL(Attr(line, @"tvg-logo"));
         } else if (line.length && ![line hasPrefix:@"#"] && pending) {
             NSURL *url = [NSURL URLWithString:line];
             if (url.scheme.length) {

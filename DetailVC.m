@@ -1,0 +1,243 @@
+#import "DetailVC.h"
+#import "Library.h"
+#import "Player.h"
+#import "SourcesVC.h"
+#import "UI.h"
+
+void OpenChannel(UIViewController *from, Channel *ch) {
+    if (ch.seriesID || ch.vodID) [from.navigationController pushViewController:[[DetailVC alloc] initWithChannel:ch] animated:YES];
+    else PlayChannel(from, ch, YES);
+}
+
+static NSString *TimeText(NSTimeInterval t) {
+    NSInteger s = (NSInteger)t, h = s / 3600, m = s % 3600 / 60;
+    return h ? [NSString stringWithFormat:@"%ld:%02ld:%02ld", (long)h, (long)m, (long)s % 60]
+             : [NSString stringWithFormat:@"%ld:%02ld", (long)m, (long)s % 60];
+}
+
+// Saisons = suites consécutives d'épisodes de même groupe (déjà triés par saison).
+static NSArray<NSArray<Channel *> *> *Seasons(NSArray<Channel *> *eps) {
+    NSMutableArray *out = [NSMutableArray array];
+    NSMutableArray *cur = nil;
+    NSString *g = nil;
+    for (Channel *e in eps) {
+        if (!cur || ![e.group isEqualToString:g]) { cur = [NSMutableArray array]; [out addObject:cur]; g = e.group; }
+        [cur addObject:e];
+    }
+    return out;
+}
+
+#pragma mark - En-tête
+
+static const CGFloat kHeaderHeight = 340;
+
+@interface DetailHeader : UIView
+@property (nonatomic, strong) UIImageView *backdrop, *poster;
+@property (nonatomic, strong) UILabel *titleL, *meta, *plot;
+@property (nonatomic, strong) UISegmentedControl *picker;
+@property (nonatomic, strong) UIButton *play, *restart;
+@end
+
+@implementation DetailHeader
+
+- (instancetype)initWithFrame:(CGRect)f {
+    if ((self = [super initWithFrame:f])) {
+        self.backgroundColor = AppBG();
+        self.clipsToBounds = YES;
+        _backdrop = [UIImageView new];
+        _backdrop.contentMode = UIViewContentModeScaleAspectFill;
+        _backdrop.alpha = 0.3;
+        _poster = [UIImageView new];
+        _poster.contentMode = UIViewContentModeScaleAspectFill;
+        _poster.layer.cornerRadius = 6; // fond seulement (pas de clipsToBounds) : l'image est déjà arrondie
+        _titleL = [UILabel new];
+        _titleL.font = [UIFont boldSystemFontOfSize:24];
+        _titleL.textColor = UIColor.whiteColor;
+        _titleL.numberOfLines = 2;
+        _meta = [UILabel new];
+        _meta.font = [UIFont systemFontOfSize:14];
+        _meta.textColor = UIColor.lightGrayColor;
+        _plot = [UILabel new];
+        _plot.font = [UIFont systemFontOfSize:15];
+        _plot.textColor = [UIColor colorWithWhite:0.85 alpha:1];
+        _plot.numberOfLines = 6;
+        _picker = PlayerPicker();
+        _play = Pill(@"▶  Lecture", YES);
+        _restart = Pill(@"Depuis le début", NO);
+        for (UIView *v in @[_backdrop, _poster, _titleL, _meta, _plot, _picker, _play, _restart]) [self addSubview:v];
+    }
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat x = 24 + 180 + 20, tw = MAX(self.bounds.size.width - x - 24, 100), y = 24;
+    self.backdrop.frame = self.bounds;
+    self.poster.frame = CGRectMake(24, 24, 180, 270);
+    CGFloat th = [self.titleL sizeThatFits:CGSizeMake(tw, CGFLOAT_MAX)].height;
+    self.titleL.frame = CGRectMake(x, y, tw, th);
+    y += th + 4;
+    self.meta.frame = CGRectMake(x, y, tw, 20);
+    y += 28;
+    CGFloat ph = [self.plot sizeThatFits:CGSizeMake(tw, CGFLOAT_MAX)].height;
+    self.plot.frame = CGRectMake(x, y, tw, ph);
+    y += ph + 12;
+    self.picker.frame = CGRectMake(x, y, MIN(tw, 300), 30);
+    y += 42;
+    self.play.frame = CGRectMake(x, y, [self.play intrinsicContentSize].width, 38);
+    self.restart.frame = CGRectMake(CGRectGetMaxX(self.play.frame) + 12, y, [self.restart intrinsicContentSize].width, 38);
+}
+
+- (void)fill:(Channel *)c {
+    self.titleL.text = c.name;
+    self.plot.text = c.plot;
+    [self setRating:c.rating group:c.group];
+    self.poster.backgroundColor = ColorForTitle(c.name);
+    if (!c.image) return;
+    __weak DetailHeader *w = self;
+    LoadImage(c.image, kPosterPx, YES, ^(UIImage *i) {
+        w.poster.image = i;
+        if (i) w.poster.backgroundColor = UIColor.clearColor;
+        if (!w.backdrop.image) w.backdrop.image = i; // sans fond dédié, l'affiche agrandie fait office de décor flou
+    });
+}
+
+- (void)setRating:(NSString *)r group:(NSString *)g {
+    NSString *stars = RatingText(r);
+    self.meta.text = stars ? (g.length ? [NSString stringWithFormat:@"%@  ·  %@", stars, g] : stars) : g;
+}
+
+// `info` : voir ParseXtreamInfo.
+- (void)apply:(NSDictionary *)info group:(NSString *)g {
+    if (info[@"plot"]) self.plot.text = info[@"plot"];
+    if (info[@"rating"]) [self setRating:info[@"rating"] group:g];
+    NSURL *b = info[@"backdrop"];
+    if (!b) { [self setNeedsLayout]; return; }
+    __weak DetailHeader *w = self;
+    LoadImage(b, 900, NO, ^(UIImage *i) { if (i) w.backdrop.image = i; });
+    [self setNeedsLayout];
+}
+
+// Série : pas de bouton, les épisodes sont dessous.
+- (void)setResume:(NSTimeInterval)pos series:(BOOL)series {
+    self.play.hidden = self.restart.hidden = series;
+    [self.play setTitle:pos > 0 ? [NSString stringWithFormat:@"▶  Reprendre à %@", TimeText(pos)] : @"▶  Lecture" forState:UIControlStateNormal];
+    [self.play sizeToFit];
+    self.restart.hidden = series || pos <= 0;
+    [self setNeedsLayout];
+}
+
+@end
+
+#pragma mark - Écran
+
+@interface DetailVC ()
+@property (nonatomic, strong) Channel *ch;
+@property (nonatomic, strong) DetailHeader *head;
+@property (nonatomic, copy) NSArray<NSArray<Channel *> *> *seasons;
+@end
+
+@implementation DetailVC
+
+- (instancetype)initWithChannel:(Channel *)ch {
+    if ((self = [super initWithStyle:UITableViewStylePlain])) {
+        _ch = ch;
+        self.title = ch.name;
+    }
+    return self;
+}
+
+- (BOOL)isSeries { return self.ch.seriesID != nil; }
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.tableView.backgroundColor = AppBG();
+    self.tableView.separatorColor = [UIColor colorWithWhite:0.25 alpha:1];
+    self.tableView.tableFooterView = [UIView new];
+    self.head = [[DetailHeader alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, kHeaderHeight)];
+    self.head.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [self.head fill:self.ch];
+    [self.head.play addTarget:self action:@selector(playResume) forControlEvents:UIControlEventTouchUpInside];
+    [self.head.restart addTarget:self action:@selector(playFromStart) forControlEvents:UIControlEventTouchUpInside];
+    self.tableView.tableHeaderView = self.head;
+    [self fetch];
+}
+
+// Au retour du lecteur : la position de reprise a changé.
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self.head setResume:ResumePosition(self.ch) series:[self isSeries]];
+    [self.tableView reloadData];
+}
+
+- (void)playResume { PlayChannel(self, self.ch, YES); }
+- (void)playFromStart { PlayChannel(self, self.ch, NO); }
+
+- (void)setMessage:(NSString *)m {
+    if (!m) { self.tableView.tableFooterView = [UIView new]; return; }
+    UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 80)];
+    l.text = m;
+    l.textColor = UIColor.lightGrayColor;
+    l.textAlignment = NSTextAlignmentCenter;
+    l.numberOfLines = 0;
+    self.tableView.tableFooterView = l;
+}
+
+// Synopsis et fond pour un film ; synopsis, fond et épisodes pour une série.
+- (void)fetch {
+    NSDictionary *x = CurrentSource();
+    BOOL series = [self isSeries];
+    if (![x[@"type"] isEqualToString:@"xtream"]) return;
+    NSString *action = series ? [NSString stringWithFormat:@"get_series_info&series_id=%ld", (long)self.ch.seriesID.integerValue]
+                              : [NSString stringWithFormat:@"get_vod_info&vod_id=%ld", (long)self.ch.vodID.integerValue];
+    NSURL *u = XtreamAPIURL(x[@"server"], x[@"user"], x[@"pass"], action);
+    if (!u) return;
+    if (series) [self setMessage:@"Chargement des épisodes…"];
+    [[Session() dataTaskWithURL:u completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+        id j = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+        NSArray<Channel *> *eps = series ? ParseXtreamEpisodes(j, x[@"server"], x[@"user"], x[@"pass"]) : nil;
+        NSDictionary *info = ParseXtreamInfo(j);
+        NSError *err = e ?: HTTPError(r);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self.head apply:info group:self.ch.group];
+            if (!series) return;
+            self.seasons = Seasons(eps);
+            [self setMessage:eps.count ? nil : (err.localizedDescription ?: @"Aucun épisode trouvé pour cette série.")];
+            [self.tableView reloadData];
+        });
+    }] resume];
+}
+
+#pragma mark - Épisodes
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return self.seasons.count; }
+
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return self.seasons[s].count; }
+
+- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return self.seasons[s].firstObject.group; }
+
+- (void)tableView:(UITableView *)t willDisplayHeaderView:(UIView *)v forSection:(NSInteger)s {
+    UITableViewHeaderFooterView *h = (UITableViewHeaderFooterView *)v;
+    h.textLabel.textColor = UIColor.whiteColor;
+    h.contentView.backgroundColor = [UIColor colorWithWhite:0.12 alpha:1];
+}
+
+- (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"e"]
+        ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"e"];
+    Channel *e = self.seasons[ip.section][ip.row];
+    NSTimeInterval p = ResumePosition(e);
+    c.backgroundColor = UIColor.clearColor;
+    c.textLabel.textColor = UIColor.whiteColor;
+    c.textLabel.text = e.name;
+    c.detailTextLabel.textColor = UIColor.lightGrayColor;
+    c.detailTextLabel.text = p > 0 ? [NSString stringWithFormat:@"Reprendre à %@", TimeText(p)] : nil;
+    return c;
+}
+
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [t deselectRowAtIndexPath:ip animated:YES];
+    PlayChannel(self, self.seasons[ip.section][ip.row], YES);
+}
+
+@end

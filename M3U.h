@@ -8,6 +8,12 @@
 @property (nonatomic) NSInteger rank;           // qualité : 1 SD (ou non indiquée), 2 HD, 3 FHD, 4 UHD/4K
 @property (nonatomic, copy) NSArray<Channel *> *variants; // ligne regroupée : toutes les qualités, de la plus basse à la plus haute
 @property (nonatomic, copy) NSString *badges;   // ligne regroupée : "SD · HD · FHD"
+@property (nonatomic, strong) NSURL *image;     // affiche / logo (stream_icon, cover, tvg-logo), nil si absent
+@property (nonatomic, copy) NSString *plot;     // synopsis (séries : fourni par la liste ; films : voir ParseXtreamInfo)
+@property (nonatomic, copy) NSString *rating;   // note brute du panel ("7.5"), peut valoir "0" ou nil
+@property (nonatomic, copy) NSString *vodID;    // film Xtream : stream_id, sert à get_vod_info
+@property (nonatomic, copy) NSString *key;     // nom sans casse ni accents, pour la recherche (rempli par Library)
+@property (nonatomic) NSInteger added;          // film / série Xtream : date d'ajout (timestamp), 0 si inconnue
 @end
 
 // Regroupe les chaînes qui ne diffèrent que par leur tag de qualité (SD/HD/FHD/UHD/4K/720p/1080p...).
@@ -30,10 +36,16 @@ NSURL *XtreamAPIURL(NSString *server, NSString *user, NSString *pass, NSString *
 // kind : @"live", @"movie" ou @"series". Retourne les actions @[chaînes/films/séries, catégories].
 NSArray<NSString *> *XtreamActions(NSString *kind);
 
-// `streams` et `cats` sont les JSON déjà décodés des deux actions de XtreamActions ; `cats` peut être nil.
+// `streams` et `cats` sont les deux actions de XtreamActions ; `cats` peut être nil. `streams` est soit le JSON déjà décodé,
+// soit les données brutes (NSData) : elles sont alors lues objet par objet, sans construire tout le tableau en mémoire
+// (un catalogue de films peut peser des dizaines de Mo).
 // Retourne @[] si `streams` n'est pas une liste (ex. identifiants refusés).
 // Séries : les Channel ont seriesID et pas d'url.
 NSArray<Channel *> *ParseXtream(NSString *kind, id streams, id cats, NSString *server, NSString *user, NSString *pass);
 
 // `info` : JSON de get_series_info. Épisodes triés par saison puis numéro.
 NSArray<Channel *> *ParseXtreamEpisodes(id info, NSString *server, NSString *user, NSString *pass);
+
+// `json` : réponse de get_vod_info ou get_series_info. Retourne @{plot, rating, backdrop (NSURL)} (clés absentes si vides),
+// ou nil si la réponse n'a pas de bloc "info".
+NSDictionary *ParseXtreamInfo(id json);

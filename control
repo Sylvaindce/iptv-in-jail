@@ -1,9 +1,9 @@
-Package: com.local.iptvpad
-Name: IPTV Pad
+Package: com.local.iptv-in-jail
+Name: iptv-in-jail
 Version: 0.4.0
 Architecture: iphoneos-arm
 Description: Lecteur IPTV (playlists M3U) pour iPad sous iOS 12
-Maintainer: iptvpad
-Author: iptvpad
+Maintainer: iptv-in-jail
+Author: iptv-in-jail
 Section: Multimedia
 Depends: firmware (>= 12.0)

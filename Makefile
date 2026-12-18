@@ -4,14 +4,14 @@ ARCHS = arm64
 
 include $(THEOS)/makefiles/common.mk
 
-APPLICATION_NAME = IPTVPad
-IPTVPad_FILES = main.m ChannelsVC.m SourcesVC.m M3U.m
-IPTVPad_FRAMEWORKS = UIKit AVKit AVFoundation
-IPTVPad_CFLAGS = -fobjc-arc
+APPLICATION_NAME = iptv-in-jail
+iptv-in-jail_FILES = main.m HomeVC.m ChannelsVC.m DetailVC.m SourcesVC.m Library.m Player.m UI.m M3U.m
+iptv-in-jail_FRAMEWORKS = UIKit AVKit AVFoundation CoreMedia ImageIO
+iptv-in-jail_CFLAGS = -fobjc-arc
 
 include $(THEOS_MAKE_PATH)/application.mk
 
 # Écran de lancement : sans lui, iOS affiche l'app en mode compatibilité (bandes noires). Requiert ibtool (macOS).
 internal-stage::
-	mkdir -p $(THEOS_STAGING_DIR)/Applications/IPTVPad.app
-	xcrun ibtool --compile $(THEOS_STAGING_DIR)/Applications/IPTVPad.app/LaunchScreen.storyboardc LaunchScreen.storyboard --minimum-deployment-target 12.0 --target-device ipad --errors --warnings
+	mkdir -p $(THEOS_STAGING_DIR)/Applications/iptv-in-jail.app
+	xcrun ibtool --compile $(THEOS_STAGING_DIR)/Applications/iptv-in-jail.app/LaunchScreen.storyboardc LaunchScreen.storyboard --minimum-deployment-target 12.0 --target-device ipad --errors --warnings

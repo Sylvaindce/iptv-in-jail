@@ -3,10 +3,10 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
-	<key>CFBundleExecutable</key><string>IPTVPad</string>
-	<key>CFBundleIdentifier</key><string>com.local.iptvpad</string>
+	<key>CFBundleExecutable</key><string>iptv-in-jail</string>
+	<key>CFBundleIdentifier</key><string>com.local.iptv-in-jail</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleName</key><string>IPTV Pad</string>
+	<key>CFBundleName</key><string>iptv-in-jail</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>0.1.0</string>
 	<key>CFBundleVersion</key><string>1</string>
@@ -22,6 +22,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- canOpenURL vers VLC (lecture externe) -->
+	<key>LSApplicationQueriesSchemes</key><array><string>vlc-x-callback</string></array>
 	<!-- audio : requis pour le Picture-in-Picture -->
 	<key>UIBackgroundModes</key><array><string>audio</string></array>
 	<!-- Les flux IPTV sont presque tous en http:// -->

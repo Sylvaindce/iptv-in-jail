@@ -1,256 +1,184 @@
 #import "ChannelsVC.h"
-#import "M3U.h"
+#import "DetailVC.h"
+#import "Library.h"
+#import "Player.h"
 #import "SourcesVC.h"
-#import <AVKit/AVKit.h>
-
-// Beaucoup de fournisseurs refusent le User-Agent par défaut d'iOS (CFNetwork / AppleCoreMedia).
-static NSString *const kUA = @"VLC/3.0.20 LibVLC/3.0.20";
-
-static NSURLSession *Session(void) {
-    static NSURLSession *s;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        NSURLSessionConfiguration *c = NSURLSessionConfiguration.defaultSessionConfiguration;
-        c.HTTPAdditionalHeaders = @{@"User-Agent": kUA};
-        s = [NSURLSession sessionWithConfiguration:c];
-    });
-    return s;
-}
-
-// Un 403/404 renvoie du HTML que le parseur ignore : sans ça l'utilisateur ne verrait aucune cause.
-static NSError *HTTPError(NSURLResponse *r) {
-    NSInteger code = [r isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)r).statusCode : 200;
-    if (code < 400) return nil;
-    NSString *msg = [NSString stringWithFormat:@"Le serveur a répondu HTTP %ld (accès refusé ou adresse incorrecte).", (long)code];
-    return [NSError errorWithDomain:@"HTTP" code:code userInfo:@{NSLocalizedDescriptionKey: msg}];
-}
+#import "UI.h"
 
 @interface ChannelsVC () <UISearchResultsUpdating>
+@property (nonatomic, copy) NSString *kind;
 @property (nonatomic, copy) NSArray<Channel *> *all;
-@property (nonatomic, copy) NSArray<Channel *> *shown;
+@property (nonatomic, copy) NSArray<NSDictionary *> *sections; // @{title, items}, filtrées par la recherche
+@property (nonatomic, copy) NSString *message;                 // texte affiché quand il n'y a rien à montrer
 @property (nonatomic, strong) UISearchController *search;
-@property (nonatomic, strong) UISegmentedControl *seg;                         // Direct / Films / Séries (Xtream seulement)
-@property (nonatomic, strong) NSMutableDictionary<NSString *, NSArray *> *lists; // cache par type, vidé au changement de source
-@property (nonatomic, copy) NSArray<Channel *> *fixed;                          // écran d'épisodes : liste figée, pas de source
-@property (nonatomic) BOOL asked;                                               // l'écran des sources s'ouvre d'office une seule fois
+@property (nonatomic, strong) UILabel *empty;
+@property (nonatomic) BOOL dirty;                              // à (re)charger à la prochaine apparition
+@property (nonatomic) CGFloat lastWidth;                       // largeur pour laquelle la taille des cellules a été calculée
 @end
-
-static NSArray<NSString *> *Kinds(void) { return @[@"live", @"movie", @"series"]; }
 
 @implementation ChannelsVC
 
-- (instancetype)initWithChannels:(NSArray<Channel *> *)channels title:(NSString *)title {
-    if ((self = [super initWithStyle:UITableViewStylePlain])) {
-        _fixed = channels;
-        self.title = title;
+- (instancetype)initWithKind:(NSString *)kind {
+    UICollectionViewFlowLayout *l = [UICollectionViewFlowLayout new];
+    l.minimumInteritemSpacing = 12;
+    l.minimumLineSpacing = 16;
+    l.sectionInset = UIEdgeInsetsMake(4, 16, 16, 16);
+    if ((self = [super initWithCollectionViewLayout:l])) {
+        _kind = kind;
+        _dirty = YES;
+        _all = @[];
+        _sections = @[];
     }
     return self;
 }
 
-- (NSString *)kind { return Kinds()[self.seg.selectedSegmentIndex]; }
+- (BOOL)live { return [self.kind isEqualToString:@"live"]; }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    self.title = @{@"live": @"Direct", @"movie": @"Films", @"series": @"Séries"}[self.kind];
     self.definesPresentationContext = YES;
-    [self.tableView addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)]];
-    if (self.fixed) { self.all = self.shown = self.fixed; return; }
-    self.title = @"Chaînes";
-    self.all = self.shown = @[];
-    self.lists = [NSMutableDictionary dictionary];
-    self.seg = [[UISegmentedControl alloc] initWithItems:@[@"Direct", @"Films", @"Séries"]];
-    self.seg.selectedSegmentIndex = 0;
-    [self.seg addTarget:self action:@selector(switchKind) forControlEvents:UIControlEventValueChanged];
-    self.navigationItem.rightBarButtonItems = @[
-        [[UIBarButtonItem alloc] initWithTitle:@"Sources" style:UIBarButtonItemStylePlain target:self action:@selector(openSources)],
-        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refreshAll)]];
+    UICollectionView *cv = self.collectionView;
+    cv.backgroundColor = AppBG();
+    cv.alwaysBounceVertical = YES;
+    [cv registerClass:PosterCell.class forCellWithReuseIdentifier:@"p"];
+    [cv registerClass:SectionHeader.class forSupplementaryViewOfKind:UICollectionElementKindSectionHeader withReuseIdentifier:@"h"];
+
+    self.empty = [UILabel new];
+    self.empty.textColor = UIColor.lightGrayColor;
+    self.empty.textAlignment = NSTextAlignmentCenter;
+    self.empty.numberOfLines = 0;
+    cv.backgroundView = self.empty;
+
     self.search = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.search.searchResultsUpdater = self;
     self.search.obscuresBackgroundDuringPresentation = NO;
+    self.search.searchBar.barStyle = UIBarStyleBlack;
     self.navigationItem.searchController = self.search;
-    self.refreshControl = [UIRefreshControl new];
-    [self.refreshControl addTarget:self action:@selector(refreshAll) forControlEvents:UIControlEventValueChanged];
-    [self load];
+
+    cv.refreshControl = [UIRefreshControl new];
+    [cv.refreshControl addTarget:self action:@selector(refresh) forControlEvents:UIControlEventValueChanged];
+    [cv addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)]];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sourceReset) name:LibraryResetNotification object:nil];
 }
 
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    // Première ouverture sans source : on ouvre l'écran des sources (une seule fois, sinon boucle au retour).
-    if (!self.fixed && !self.asked && !CurrentSource()) { self.asked = YES; [self openSources]; }
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self reloadIfNeeded];
 }
 
-- (NSURL *)savedURL {
-    NSDictionary *s = CurrentSource();
-    if (![s[@"type"] isEqualToString:@"m3u"]) return nil;
-    NSURL *u = [NSURL URLWithString:s[@"url"] ?: @""];
-    return [u.scheme hasPrefix:@"http"] ? u : nil;
+- (void)reloadIfNeeded {
+    if (!self.dirty) return;
+    self.dirty = NO;
+    [self load:NO];
 }
 
-// La source active si c'est un compte Xtream (porte server/user/pass), sinon nil.
-- (NSDictionary *)savedXtream {
-    NSDictionary *s = CurrentSource();
-    return [s[@"type"] isEqualToString:@"xtream"] ? s : nil;
+// Taille fixe des cellules, recalculée seulement quand la largeur change (rotation) : pas d'appel par cellule à chaque mise en page.
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat width = self.collectionView.bounds.size.width;
+    if (width == self.lastWidth) return;
+    self.lastWidth = width;
+    BOOL wide = width > 900; // iPad en paysage
+    NSInteger n = [self live] ? (wide ? 2 : 1) : (wide ? 6 : 4);
+    CGFloat w = floor((width - 32 - (n - 1) * 12) / n);
+    UICollectionViewFlowLayout *l = (UICollectionViewFlowLayout *)self.collectionView.collectionViewLayout;
+    l.itemSize = CGSizeMake(w, [self live] ? 64 : PosterHeight(w));
+    l.headerReferenceSize = CGSizeMake(width, 36);
 }
 
-- (void)openSources {
-    SourcesVC *v = [SourcesVC new];
-    __weak ChannelsVC *w = self;
-    v.onChange = ^{ [w sourceChanged]; };
-    [self.navigationController pushViewController:v animated:YES];
-}
-
-// Autre source (ou source modifiée / supprimée) : on oublie tout et on revient sur "Direct".
-- (void)sourceChanged {
-    [self.lists removeAllObjects];
-    self.seg.selectedSegmentIndex = 0;
+// Source changée : on vide l'écran ; le rechargement attend l'apparition de l'onglet (inutile pour les onglets cachés).
+- (void)sourceReset {
     self.all = @[];
-    [self filter];
-    [self.refreshControl beginRefreshing];
-    [self load];
+    self.dirty = YES;
+    self.message = nil;
+    [self rebuild];
+    if (self.isViewLoaded && self.view.window) [self reloadIfNeeded];
 }
 
-// Bouton ↻ et tirer-pour-rafraîchir : vide le cache des trois onglets, recharge l'onglet affiché
-// (les deux autres se rechargent à leur ouverture).
-- (void)refreshAll {
-    [self.lists removeAllObjects];
-    [self.refreshControl beginRefreshing];
-    [self load];
+- (void)refresh { [self load:YES]; }
+
+- (NSString *)emptyText:(NSError *)err {
+    NSDictionary *s = CurrentSource();
+    if (!s) return @"Aucune source.\nAjoutez-en une dans Réglages.";
+    if (![self live] && ![s[@"type"] isEqualToString:@"xtream"]) return @"Films et séries : disponibles avec un compte Xtream Codes.";
+    return err.localizedDescription ?: @"Aucun contenu trouvé. Vérifiez l'adresse, les identifiants ou l'abonnement.";
 }
 
-// Appelé sur le thread principal avec le résultat d'un chargement (liste vide = échec).
-// `sid` : source qui a lancé la requête ; si l'utilisateur en a changé entre-temps, la réponse est ignorée.
-- (void)finish:(NSArray<Channel *> *)list kind:(NSString *)kind source:(NSString *)sid error:(NSError *)e {
-    if (![sid isEqualToString:CurrentSourceID()]) return; // le chargement de la nouvelle source arrêtera le spinner
-    [self.refreshControl endRefreshing];
-    if (!list.count) { [self alert:e.localizedDescription ?: @"Aucun contenu trouvé. Vérifiez l'adresse, les identifiants ou l'abonnement."]; return; }
-    self.lists[kind] = list;
-    if ([kind isEqualToString:self.kind]) { // l'utilisateur a peut-être changé d'onglet pendant le chargement
+- (void)load:(BOOL)refresh {
+    self.message = @"Chargement…";
+    [self rebuild];
+    [Library.shared loadKind:self.kind refresh:refresh done:^(NSArray<Channel *> *list, NSError *err) {
+        [self.collectionView.refreshControl endRefreshing];
         self.all = list;
-        [self filter];
+        self.message = list.count ? nil : [self emptyText:err];
+        [self rebuild];
+    }];
+}
+
+// Regroupe `all` par catégorie (ordre de première apparition) après filtrage par la recherche.
+- (void)rebuild {
+    NSString *text = self.search.searchBar.text ?: @"";
+    NSString *q = text.length ? FoldedKey(text) : @"";
+    NSMutableArray<NSString *> *order = [NSMutableArray array];
+    NSMutableDictionary<NSString *, NSMutableArray *> *by = [NSMutableDictionary dictionary];
+    for (Channel *c in self.all) {
+        if (q.length && ![c.key containsString:q]) continue;
+        NSString *g = c.group ?: @"Autres";
+        if (!by[g]) { by[g] = [NSMutableArray array]; [order addObject:g]; }
+        [by[g] addObject:c];
     }
+    NSMutableArray *s = [NSMutableArray array];
+    for (NSString *g in order) [s addObject:@{@"title": g, @"items": by[g]}];
+    self.sections = s;
+    self.empty.text = s.count ? nil : (q.length && self.all.count ? @"Aucun résultat." : self.message);
+    [self.collectionView reloadData];
 }
 
-- (void)switchKind {
-    NSArray *cached = self.lists[self.kind];
-    self.all = cached ?: @[];
-    [self filter];
-    if (!cached) { [self.refreshControl beginRefreshing]; [self load]; }
+// Anti-rebond : on filtre quand la frappe s'arrête, pas à chaque touche.
+- (void)updateSearchResultsForSearchController:(UISearchController *)s {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(rebuild) object:nil];
+    [self performSelector:@selector(rebuild) withObject:nil afterDelay:0.25];
 }
 
-- (void)load {
-    NSDictionary *x = [self savedXtream];
-    NSURL *url = [self savedURL];
-    NSString *sid = CurrentSourceID();
-    self.title = CurrentSource()[@"name"] ?: @"Chaînes";
-    self.navigationItem.titleView = x ? self.seg : nil;
-    if (x) { [self loadXtream:x kind:self.kind]; return; }
-    if (!url) { [self.refreshControl endRefreshing]; return; }
-    [[Session() dataTaskWithURL:url completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
-        NSString *text = d ? ([[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]
-                              ?: [[NSString alloc] initWithData:d encoding:NSISOLatin1StringEncoding]) : nil;
-        NSArray *list = text ? GroupByQuality(ParseM3U(text)) : nil;
-        NSError *err = e ?: HTTPError(r);
-        dispatch_async(dispatch_get_main_queue(), ^{ [self finish:list kind:@"live" source:sid error:err]; });
-    }] resume];
-}
+- (Channel *)channelAt:(NSIndexPath *)ip { return self.sections[ip.section][@"items"][ip.item]; }
 
-// Contenu et catégories en parallèle ; les catégories sont facultatives (sinon groupe "Autres").
-- (void)loadXtream:(NSDictionary *)x kind:(NSString *)kind {
-    NSArray<NSString *> *names = XtreamActions(kind);
-    NSDictionary<NSString *, NSString *> *actions = @{@"streams": names[0], @"cats": names[1]};
-    NSMutableDictionary *json = [NSMutableDictionary dictionary];
-    __block NSError *err = nil;
-    dispatch_group_t g = dispatch_group_create();
-    for (NSString *k in actions) {
-        NSURL *u = XtreamAPIURL(x[@"server"], x[@"user"], x[@"pass"], actions[k]);
-        if (!u) continue;
-        dispatch_group_enter(g);
-        [[Session() dataTaskWithURL:u completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
-            id j = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
-            NSError *he = e ?: HTTPError(r);
-            @synchronized (json) { if (j) json[k] = j; if (he) err = he; }
-            dispatch_group_leave(g);
-        }] resume];
-    }
-    dispatch_group_notify(g, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSArray *list = ParseXtream(kind, json[@"streams"], json[@"cats"], x[@"server"], x[@"user"], x[@"pass"]);
-        if ([kind isEqualToString:@"live"]) list = GroupByQuality(list); // films/séries : un titre n'a pas de variantes SD/HD
-        dispatch_async(dispatch_get_main_queue(), ^{ [self finish:list kind:kind source:x[@"id"] error:err]; });
-    });
-}
+#pragma mark - Collection
 
-- (void)alert:(NSString *)msg {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Erreur" message:msg preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-    [self presentViewController:a animated:YES completion:nil];
-}
+- (NSInteger)numberOfSectionsInCollectionView:(UICollectionView *)cv { return self.sections.count; }
 
-- (void)filter {
-    NSString *q = self.search.searchBar.text;
-    self.shown = q.length
-        ? [self.all filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"name CONTAINS[cd] %@ OR group CONTAINS[cd] %@", q, q]]
-        : self.all;
-    [self.tableView reloadData];
-}
+- (NSInteger)collectionView:(UICollectionView *)cv numberOfItemsInSection:(NSInteger)s { return [self.sections[s][@"items"] count]; }
 
-- (void)updateSearchResultsForSearchController:(UISearchController *)s { [self filter]; }
-
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return self.shown.count; }
-
-- (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
-    UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"c"]
-        ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"c"];
-    Channel *ch = self.shown[ip.row];
-    c.textLabel.text = ch.name;
-    c.detailTextLabel.text = ch.badges ? [NSString stringWithFormat:@"%@ · %@", ch.group, ch.badges] : ch.group;
+- (UICollectionViewCell *)collectionView:(UICollectionView *)cv cellForItemAtIndexPath:(NSIndexPath *)ip {
+    PosterCell *c = [cv dequeueReusableCellWithReuseIdentifier:@"p" forIndexPath:ip];
+    [c configure:[self channelAt:ip] compact:[self live]];
     return c;
 }
 
-- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
-    [t deselectRowAtIndexPath:ip animated:YES];
-    Channel *ch = self.shown[ip.row];
-    if (ch.seriesID) { [self openSeries:ch]; return; }
-    [self play:ch]; // ligne regroupée : son url est celle de la plus basse qualité
+- (UICollectionReusableView *)collectionView:(UICollectionView *)cv viewForSupplementaryElementOfKind:(NSString *)kind atIndexPath:(NSIndexPath *)ip {
+    SectionHeader *h = [cv dequeueReusableSupplementaryViewOfKind:kind withReuseIdentifier:@"h" forIndexPath:ip];
+    h.label.text = self.sections[ip.section][@"title"];
+    return h;
 }
 
-- (void)play:(Channel *)ch {
-    AVPlayerViewController *p = [AVPlayerViewController new];
-    // Clé non documentée mais stable depuis iOS 5 : fait suivre le User-Agent aux requêtes HLS.
-    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:ch.url options:@{@"AVURLAssetHTTPHeaderFieldsKey": @{@"User-Agent": kUA}}];
-    p.player = [AVPlayer playerWithPlayerItem:[AVPlayerItem playerItemWithAsset:asset]];
-    [self presentViewController:p animated:YES completion:^{ [p.player play]; }];
+- (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {
+    OpenChannel(self, [self channelAt:ip]);
 }
 
 // Appui long sur une chaîne regroupée : choix de la qualité. Sans effet sur les autres lignes.
 - (void)longPress:(UILongPressGestureRecognizer *)g {
     if (g.state != UIGestureRecognizerStateBegan) return;
-    NSIndexPath *ip = [self.tableView indexPathForRowAtPoint:[g locationInView:self.tableView]];
-    Channel *ch = ip ? self.shown[ip.row] : nil;
+    NSIndexPath *ip = [self.collectionView indexPathForItemAtPoint:[g locationInView:self.collectionView]];
+    Channel *ch = ip ? [self channelAt:ip] : nil;
     if (!ch.variants) return;
     UIAlertController *a = [UIAlertController alertControllerWithTitle:ch.name message:@"Choisir la qualité" preferredStyle:UIAlertControllerStyleActionSheet];
     for (Channel *v in ch.variants)
-        [a addAction:[UIAlertAction actionWithTitle:v.name style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self play:v]; }]];
+        [a addAction:[UIAlertAction actionWithTitle:v.name style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { PlayChannel(self, v, NO); }]];
     [a addAction:[UIAlertAction actionWithTitle:@"Annuler" style:UIAlertActionStyleCancel handler:nil]];
-    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:ip];
+    UICollectionViewCell *cell = [self.collectionView cellForItemAtIndexPath:ip];
     a.popoverPresentationController.sourceView = cell; // obligatoire sur iPad
     a.popoverPresentationController.sourceRect = cell.bounds;
     [self presentViewController:a animated:YES completion:nil];
-}
-
-// Charge les épisodes d'une série et les affiche dans un écran dédié.
-- (void)openSeries:(Channel *)s {
-    NSDictionary *x = [self savedXtream];
-    NSString *action = [NSString stringWithFormat:@"get_series_info&series_id=%ld", (long)s.seriesID.integerValue];
-    NSURL *u = XtreamAPIURL(x[@"server"], x[@"user"], x[@"pass"], action);
-    if (!u) return;
-    [[Session() dataTaskWithURL:u completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
-        id j = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
-        NSArray *eps = ParseXtreamEpisodes(j, x[@"server"], x[@"user"], x[@"pass"]);
-        NSError *err = e ?: HTTPError(r);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (!eps.count) { [self alert:err.localizedDescription ?: @"Aucun épisode trouvé pour cette série."]; return; }
-            [self.navigationController pushViewController:[[ChannelsVC alloc] initWithChannels:eps title:s.name] animated:YES];
-        });
-    }] resume];
 }
 
 @end
