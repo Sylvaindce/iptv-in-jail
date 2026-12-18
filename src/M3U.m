@@ -205,7 +205,7 @@ NSDictionary *ParseXtreamInfo(id json) {
     if (b) o[@"backdrop"] = b;
     NSString *t = Str(i[@"youtube_trailer"]) ?: Str(i[@"trailer"]); // identifiant de vidéo, ou lien complet selon le panel
     if ([t hasPrefix:@"http"]) o[@"trailer"] = [NSURL URLWithString:t];
-    else if ([t rangeOfString:@"^[A-Za-z0-9_-]{6,20}$" options:NSRegularExpressionSearch].location != NSNotFound)
+    else if (t.length && [t rangeOfString:@"^[A-Za-z0-9_-]{6,20}$" options:NSRegularExpressionSearch].location != NSNotFound) // t.length : sur nil, rangeOfString: renvoie {0,0}, pas NSNotFound
         o[@"trailer"] = [NSURL URLWithString:[@"https://www.youtube.com/watch?v=" stringByAppendingString:t]];
     return o;
 }
