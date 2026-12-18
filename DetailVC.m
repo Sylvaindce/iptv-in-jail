@@ -5,7 +5,7 @@
 #import "UI.h"
 
 void OpenChannel(UIViewController *from, Channel *ch) {
-    if (ch.variants && ch.variants[0].vodID || ch.variants[0].seriesID) { // film ou série fusionné : on choisit la version
+    if (ch.variants && (ch.variants[0].vodID || ch.variants[0].seriesID)) { // film ou série fusionné : on choisit la version
         UIAlertController *a = [UIAlertController alertControllerWithTitle:ch.name message:@"Choisir la version" preferredStyle:UIAlertControllerStyleActionSheet];
         for (Channel *v in ch.variants)
             [a addAction:[UIAlertAction actionWithTitle:v.name style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { OpenChannel(from, v); }]];
