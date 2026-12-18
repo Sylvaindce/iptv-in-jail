@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-iptv-in-jail: an Objective-C (ARC) UIKit IPTV client for jailbroken iPads on iOS 12 (arm64). Built with [Theos](https://theos.dev) as a `.deb` (`com.local.iptv-in-jail`), not an Xcode project. UI strings and comments are in French; keep that convention.
+iptv-in-jail: an Objective-C (ARC) UIKit IPTV client for jailbroken iPads on iOS 12 (arm64). Built with [Theos](https://theos.dev) as a `.deb` (`com.sylvaindce.iptv-in-jail`), not an Xcode project. UI strings and comments are in French; keep that convention.
 
 ## Commands
 

@@ -6,7 +6,10 @@ Client IPTV pour iPad jailbreakés sous **iOS 12** (arm64), avec une interface s
 accueil avec bannière et rangées, chaînes en direct, films, séries, reprise de lecture.
 
 Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) et distribuée en paquet `.deb`
-(`com.local.iptv-in-jail`) via un dépôt Sileo / Zebra.
+(`com.sylvaindce.iptv-in-jail`) via un dépôt Sileo / Zebra.
+
+> Depuis la 0.4.11 l'identifiant du paquet est `com.sylvaindce.iptv-in-jail` (avant : `com.local.iptv-in-jail`). Sileo le voit comme un autre paquet :
+> désinstallez l'ancien, puis ressaisissez vos sources (les réglages étaient stockés sous l'ancien identifiant).
 
 > L'application ne fournit **aucun contenu**. Elle lit les playlists et comptes que vous possédez déjà.
 
@@ -164,7 +167,7 @@ Prérequis : **macOS**, [Theos](https://theos.dev) (`$THEOS` défini), `ldid`, `
 l'écran de lancement, c'est ce qui interdit le build sous Linux).
 
 ```sh
-make package          # produit packages/com.local.iptv-in-jail_<version>_iphoneos-arm.deb
+make package          # produit packages/com.sylvaindce.iptv-in-jail_<version>_iphoneos-arm.deb
 ```
 
 Puis installer le `.deb` sur l'appareil (`dpkg -i`, Filza, ou le dépôt apt).
