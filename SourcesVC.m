@@ -1,0 +1,168 @@
+#import "SourcesVC.h"
+#import "M3U.h"
+
+// shortcut: les mots de passe Xtream sont stockés en clair dans NSUserDefaults; passer au Keychain si l'appareil est partagé.
+static NSString *const kSources = @"sources";
+static NSString *const kCurrent = @"currentSource";
+
+static NSUserDefaults *Defaults(void) { return NSUserDefaults.standardUserDefaults; }
+static void SaveSources(NSArray *s) { [Defaults() setObject:s forKey:kSources]; }
+static void SetCurrent(NSString *i) { if (i) [Defaults() setObject:i forKey:kCurrent]; else [Defaults() removeObjectForKey:kCurrent]; }
+
+static NSString *HostOf(NSString *s) { return [NSURL URLWithString:s ?: @""].host; }
+
+NSString *CurrentSourceID(void) { return [Defaults() stringForKey:kCurrent]; }
+
+NSArray<NSDictionary *> *Sources(void) {
+    NSArray *s = [Defaults() arrayForKey:kSources];
+    if (s) return s;
+    // Migration depuis la version à source unique (clés "xtream" / "playlistURL").
+    NSMutableArray *m = [NSMutableArray array];
+    NSDictionary *x = [Defaults() dictionaryForKey:@"xtream"];
+    NSString *u = [Defaults() stringForKey:@"playlistURL"];
+    if (x.count) {
+        NSMutableDictionary *d = [x mutableCopy];
+        d[@"type"] = @"xtream"; d[@"name"] = HostOf(x[@"server"]) ?: @"Xtream";
+        [m addObject:d];
+    } else if (u.length) {
+        [m addObject:[@{@"type": @"m3u", @"url": u, @"name": HostOf(u) ?: @"Playlist"} mutableCopy]];
+    }
+    for (NSMutableDictionary *d in m) d[@"id"] = NSUUID.UUID.UUIDString;
+    SaveSources(m);
+    SetCurrent(m.firstObject[@"id"]);
+    [Defaults() removeObjectForKey:@"xtream"];
+    [Defaults() removeObjectForKey:@"playlistURL"];
+    return m;
+}
+
+NSDictionary *CurrentSource(void) {
+    NSString *i = CurrentSourceID();
+    for (NSDictionary *s in Sources()) if ([s[@"id"] isEqualToString:i]) return s;
+    return nil;
+}
+
+@interface SourcesVC ()
+@property (nonatomic, copy) NSArray<NSDictionary *> *items;
+@property (nonatomic) BOOL prompted; // l'invite d'ajout automatique n'est montrée qu'une fois
+@end
+
+@implementation SourcesVC
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Sources";
+    self.tableView.allowsSelectionDuringEditing = YES; // en mode Modifier, un tap ouvre le formulaire
+    self.navigationItem.rightBarButtonItems = @[
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(add:)],
+        self.editButtonItem];
+    [self reload];
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    if (!self.items.count && !self.prompted) { self.prompted = YES; [self add:self.navigationItem.rightBarButtonItems.firstObject]; }
+}
+
+- (void)reload { self.items = Sources(); [self.tableView reloadData]; }
+- (void)changed { if (self.onChange) self.onChange(); }
+
+- (void)add:(UIBarButtonItem *)sender {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Nouvelle source" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [a addAction:[UIAlertAction actionWithTitle:@"URL M3U / M3U8" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self form:nil type:@"m3u"]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Xtream Codes" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self form:nil type:@"xtream"]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Annuler" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.barButtonItem = sender; // obligatoire sur iPad
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+// Formulaire d'ajout (src == nil) ou de modification.
+- (void)form:(NSDictionary *)src type:(NSString *)type {
+    BOOL x = [type isEqualToString:@"xtream"];
+    NSArray *keys = x ? @[@"name", @"server", @"user", @"pass"] : @[@"name", @"url"];
+    NSArray *holders = x ? @[@"Nom", @"Serveur ou URL complète (http://hote:port)", @"Utilisateur", @"Mot de passe"]
+                         : @[@"Nom", @"URL M3U / M3U8 (http://...)"];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:src ? @"Modifier la source" : x ? @"Source Xtream Codes" : @"Source M3U"
+                                                               message:nil preferredStyle:UIAlertControllerStyleAlert];
+    for (NSUInteger i = 0; i < keys.count; i++)
+        [a addTextFieldWithConfigurationHandler:^(UITextField *f) {
+            f.placeholder = holders[i];
+            f.text = src[keys[i]];
+            f.keyboardType = (i == 1) ? UIKeyboardTypeURL : UIKeyboardTypeDefault;
+            f.secureTextEntry = [keys[i] isEqualToString:@"pass"];
+            f.autocapitalizationType = UITextAutocapitalizationTypeNone;
+            f.autocorrectionType = UITextAutocorrectionTypeNo;
+        }];
+    __weak UIAlertController *w = a;
+    [a addAction:[UIAlertAction actionWithTitle:@"Annuler" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Enregistrer" style:UIAlertActionStyleDefault handler:^(UIAlertAction *act) {
+        NSCharacterSet *ws = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+        NSMutableDictionary *n = [@{@"type": type} mutableCopy];
+        for (NSUInteger i = 0; i < keys.count; i++) {
+            NSString *t = w.textFields[i].text ?: @"";
+            n[keys[i]] = [keys[i] isEqualToString:@"pass"] ? t : [t stringByTrimmingCharactersInSet:ws]; // un mot de passe peut contenir des espaces
+        }
+        [self save:n replacing:src];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)save:(NSMutableDictionary *)n replacing:(NSDictionary *)old {
+    if ([n[@"type"] isEqualToString:@"xtream"]) {
+        NSDictionary *c = XtreamNormalize(n[@"server"], n[@"user"], n[@"pass"]);
+        if (!c) { [self alert:@"Serveur invalide : il doit être de la forme http://hote:port"]; return; }
+        [n addEntriesFromDictionary:c];
+    } else if (![[NSURL URLWithString:n[@"url"] ?: @""].scheme hasPrefix:@"http"]) {
+        [self alert:@"Adresse invalide : elle doit commencer par http:// ou https://"];
+        return;
+    }
+    if (![n[@"name"] length]) n[@"name"] = HostOf(n[@"url"] ?: n[@"server"]) ?: @"Source";
+    n[@"id"] = old[@"id"] ?: NSUUID.UUID.UUIDString;
+
+    NSMutableArray *all = [self.items mutableCopy];
+    NSUInteger i = old ? [all indexOfObject:old] : NSNotFound;
+    if (i != NSNotFound) all[i] = n; else [all addObject:n];
+    SaveSources(all);
+    if (!CurrentSource()) SetCurrent(n[@"id"]); // première source : active d'office
+    [self reload];
+    if ([n[@"id"] isEqualToString:CurrentSourceID()]) [self changed];
+}
+
+- (void)alert:(NSString *)msg {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Erreur" message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return self.items.count; }
+
+- (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"s"]
+        ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"s"];
+    NSDictionary *s = self.items[ip.row];
+    BOOL x = [s[@"type"] isEqualToString:@"xtream"];
+    c.textLabel.text = s[@"name"];
+    c.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", x ? @"Xtream" : @"M3U", HostOf(x ? s[@"server"] : s[@"url"]) ?: @""];
+    c.accessoryType = [s[@"id"] isEqualToString:CurrentSourceID()] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    return c;
+}
+
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    NSDictionary *s = self.items[ip.row];
+    if (t.isEditing) { [t deselectRowAtIndexPath:ip animated:YES]; [self form:s type:s[@"type"]]; return; }
+    if (![s[@"id"] isEqualToString:CurrentSourceID()]) { SetCurrent(s[@"id"]); [self changed]; }
+    [self.navigationController popViewControllerAnimated:YES];
+}
+
+- (void)tableView:(UITableView *)t commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)ip {
+    if (style != UITableViewCellEditingStyleDelete) return;
+    NSMutableArray *all = [self.items mutableCopy];
+    NSDictionary *gone = all[ip.row];
+    [all removeObjectAtIndex:ip.row];
+    SaveSources(all);
+    BOOL wasCurrent = [gone[@"id"] isEqualToString:CurrentSourceID()];
+    if (wasCurrent) SetCurrent(all.firstObject[@"id"]); // la suivante, ou aucune
+    [self reload];
+    if (wasCurrent) [self changed];
+}
+
+@end

@@ -30,16 +30,16 @@ int main(void) {
                         @{@"name": @"Inconnue", @"stream_id": @"7", @"category_id": @"99"},
                         @{@"name": @"sans id"}, @"intrus"];
         NSArray *ct = @[@{@"category_id": @"3", @"category_name": @"France"}];
-        NSArray<Channel *> *x = ParseXtreamLive(st, ct, @"host:8080", @"u", @"p w");
+        NSArray<Channel *> *x = ParseXtream(@"live", st, ct, @"host:8080", @"u", @"p w");
         assert(x.count == 2);
         assert([x[0].name isEqualToString:@"TF1"] && [x[0].group isEqualToString:@"France"]);
         assert([x[0].url.absoluteString isEqualToString:@"http://host:8080/live/u/p%20w/12.m3u8"]);
         assert([x[1].group isEqualToString:@"Autres"]);
-        assert(ParseXtreamLive(@{@"user_info": @{@"auth": @0}}, nil, @"host", @"u", @"p").count == 0);
+        assert(ParseXtream(@"live", @{@"user_info": @{@"auth": @0}}, nil, @"host", @"u", @"p").count == 0);
 
         // Panel dans un sous-dossier
         assert([XtreamAPIURL(@"http://h/panel", @"u", @"p", @"a").absoluteString hasPrefix:@"http://h/panel/player_api.php?"]);
-        assert([ParseXtreamLive(st, ct, @"http://h/panel", @"u", @"p")[0].url.absoluteString isEqualToString:@"http://h/panel/live/u/p/12.m3u8"]);
+        assert([ParseXtream(@"live", st, ct, @"http://h/panel", @"u", @"p")[0].url.absoluteString isEqualToString:@"http://h/panel/live/u/p/12.m3u8"]);
 
         // Saisie : URL get.php collée, identifiants explicites prioritaires, slash final
         NSDictionary *n = XtreamNormalize(@"http://h:80/get.php?username=u&password=p&type=m3u_plus", @"", @"");
@@ -49,8 +49,54 @@ int main(void) {
         assert([XtreamNormalize(@" h.tv/ ", @"a", @"b")[@"server"] isEqualToString:@"http://h.tv"]);
         assert(XtreamNormalize(@"", @"a", @"b") == nil);
 
+        // Films : mp4 direct, mkv -> HLS (AVPlayer ne lit pas mkv)
+        NSArray *vod = @[@{@"name": @"Film A", @"stream_id": @5, @"container_extension": @"mp4", @"category_id": @"3"},
+                         @{@"name": @"Film B", @"stream_id": @6, @"container_extension": @"mkv"}];
+        NSArray<Channel *> *m = ParseXtream(@"movie", vod, ct, @"h", @"u", @"p");
+        assert([m[0].url.absoluteString isEqualToString:@"http://h/movie/u/p/5.mp4"] && [m[0].group isEqualToString:@"France"]);
+        assert([m[1].url.absoluteString isEqualToString:@"http://h/movie/u/p/6.m3u8"]);
+        assert([XtreamActions(@"movie")[0] isEqualToString:@"get_vod_streams"]);
+        assert([XtreamActions(@"series")[1] isEqualToString:@"get_series_categories"]);
+
+        // Séries : pas d'URL, un seriesID
+        NSArray<Channel *> *se = ParseXtream(@"series", @[@{@"name": @"Serie", @"series_id": @42}], nil, @"h", @"u", @"p");
+        assert(se.count == 1 && se[0].url == nil && [se[0].seriesID isEqualToString:@"42"]);
+
+        // Épisodes : dict par saison, tri saison puis numéro
+        NSDictionary *info = @{@"episodes": @{
+            @"2": @[@{@"id": @"21", @"season": @2, @"episode_num": @1, @"title": @"Retour", @"container_extension": @"mp4"}],
+            @"1": @[@{@"id": @"12", @"season": @1, @"episode_num": @2, @"title": @"Deux", @"container_extension": @"mkv"},
+                    @{@"id": @"11", @"season": @1, @"episode_num": @1, @"title": @"Un", @"container_extension": @"mp4"}]}};
+        NSArray<Channel *> *ep = ParseXtreamEpisodes(info, @"h", @"u", @"p");
+        assert(ep.count == 3);
+        assert([ep[0].name isEqualToString:@"1. Un"] && [ep[0].group isEqualToString:@"Saison 1"]);
+        assert([ep[0].url.absoluteString isEqualToString:@"http://h/series/u/p/11.mp4"]);
+        assert([ep[1].url.absoluteString isEqualToString:@"http://h/series/u/p/12.m3u8"]);
+        assert([ep[2].group isEqualToString:@"Saison 2"]);
+        // Forme "tableau de tableaux" et réponse sans épisodes
+        assert(ParseXtreamEpisodes(@{@"episodes": @[@[info[@"episodes"][@"1"][1]]]}, @"h", @"u", @"p").count == 1);
+        assert(ParseXtreamEpisodes(@{@"info": @{}}, @"h", @"u", @"p").count == 0);
+
+        // Regroupement des qualités
+        NSMutableArray<Channel *> *chs = [NSMutableArray array];
+        for (NSString *nm in @[@"FR: TF1 FHD", @"FR: TF1 SD", @"BFM TV", @"HD1", @"FR: TF1 HD", @"Canal+ [4K]", @"Canal+ (HD)", @"Canal+", @"M6 HEVC 1080p"]) {
+            Channel *c = [Channel new];
+            c.name = nm; c.group = @"G"; c.url = [NSURL URLWithString:[@"http://h/" stringByAppendingString:[nm stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.alphanumericCharacterSet]]];
+            [chs addObject:c];
+        }
+        NSArray<Channel *> *g = GroupByQuality(chs);
+        assert(g.count == 5); // TF1, BFM TV, HD1, Canal+, M6 (ordre de première apparition)
+        assert([g[0].name isEqualToString:@"FR: TF1"] && g[0].variants.count == 3);
+        assert([g[0].variants[0].name isEqualToString:@"FR: TF1 SD"] && [g[0].variants[2].name isEqualToString:@"FR: TF1 FHD"]);
+        assert(g[0].url == g[0].variants[0].url && [g[0].badges isEqualToString:@"SD · HD · FHD"]);
+        assert([g[1].name isEqualToString:@"BFM TV"] && g[1].variants == nil);
+        assert([g[2].name isEqualToString:@"HD1"] && g[2].variants == nil); // "HD1" n'est pas le tag HD
+        assert([g[3].name isEqualToString:@"Canal+"] && g[3].variants.count == 3);
+        assert([g[3].variants[0].name isEqualToString:@"Canal+"] && [g[3].badges isEqualToString:@"SD · HD · UHD"]);
+        assert([g[4].name isEqualToString:@"M6 HEVC 1080p"] && g[4].variants == nil && g[4].rank == 3); // seule : nom inchangé
+
         // Panel qui renvoie un dictionnaire au lieu d'un tableau
-        assert(ParseXtreamLive(@{@"0": st[0]}, @{@"0": ct[0]}, @"h", @"u", @"p").count == 1);
+        assert(ParseXtream(@"live", @{@"0": st[0]}, @{@"0": ct[0]}, @"h", @"u", @"p").count == 1);
     }
     return 0;
 }

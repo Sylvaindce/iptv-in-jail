@@ -5,7 +5,7 @@ ARCHS = arm64
 include $(THEOS)/makefiles/common.mk
 
 APPLICATION_NAME = IPTVPad
-IPTVPad_FILES = main.m ChannelsVC.m M3U.m
+IPTVPad_FILES = main.m ChannelsVC.m SourcesVC.m M3U.m
 IPTVPad_FRAMEWORKS = UIKit AVKit AVFoundation
 IPTVPad_CFLAGS = -fobjc-arc
 

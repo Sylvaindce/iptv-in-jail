@@ -78,10 +78,29 @@ NSURL *XtreamAPIURL(NSString *server, NSString *user, NSString *pass, NSString *
     return c.URL;
 }
 
-NSArray<Channel *> *ParseXtreamLive(id streams, id cats, NSString *server, NSString *user, NSString *pass) {
+NSArray<NSString *> *XtreamActions(NSString *kind) {
+    if ([kind isEqualToString:@"movie"]) return @[@"get_vod_streams", @"get_vod_categories"];
+    if ([kind isEqualToString:@"series"]) return @[@"get_series", @"get_series_categories"];
+    return @[@"get_live_streams", @"get_live_categories"];
+}
+
+// AVPlayer ne lit que mp4/m4v/mov. Pour mkv/avi on tente la sortie HLS du panel (non garanti selon le fournisseur).
+static NSString *PlayableExt(NSString *ext) {
+    NSString *e = ext.lowercaseString;
+    return [@[@"mp4", @"m4v", @"mov"] containsObject:e] ? e : @"m3u8";
+}
+
+// type : live / movie / series ; file : "<id>.<ext>" déjà encodé.
+static NSURL *MediaURL(NSURLComponents *base, NSString *prefix, NSString *type, NSString *user, NSString *pass, NSString *file) {
+    base.percentEncodedPath = [NSString stringWithFormat:@"%@/%@/%@/%@/%@", prefix, type, Enc(user), Enc(pass), file];
+    return base.URL;
+}
+
+NSArray<Channel *> *ParseXtream(NSString *kind, id streams, id cats, NSString *server, NSString *user, NSString *pass) {
     NSURLComponents *base = XtreamBase(server, NULL);
     NSArray *list = Items(streams);
     if (!base || !list) return @[];
+    BOOL series = [kind isEqualToString:@"series"], movie = [kind isEqualToString:@"movie"];
     NSString *prefix = base.percentEncodedPath;
     NSMutableDictionary *names = [NSMutableDictionary dictionary];
     for (id c in Items(cats) ?: @[]) {
@@ -92,14 +111,117 @@ NSArray<Channel *> *ParseXtreamLive(id streams, id cats, NSString *server, NSStr
     NSMutableArray *out = [NSMutableArray array];
     for (id s in list) {
         if (![s isKindOfClass:NSDictionary.class]) continue;
-        NSString *sid = Str(s[@"stream_id"]);
+        NSString *sid = Str(s[series ? @"series_id" : @"stream_id"]);
         if (!sid.length) continue;
         Channel *ch = [Channel new];
         ch.name = Str(s[@"name"]) ?: sid;
         ch.group = names[Str(s[@"category_id"]) ?: @""] ?: @"Autres";
-        base.percentEncodedPath = [NSString stringWithFormat:@"%@/live/%@/%@/%@.m3u8", prefix, Enc(user), Enc(pass), Enc(sid)];
-        ch.url = base.URL;
+        if (series) ch.seriesID = sid;
+        else {
+            NSString *ext = movie ? PlayableExt(Str(s[@"container_extension"])) : @"m3u8";
+            ch.url = MediaURL(base, prefix, movie ? @"movie" : @"live", user, pass, [NSString stringWithFormat:@"%@.%@", Enc(sid), ext]);
+        }
         [out addObject:ch];
+    }
+    return out;
+}
+
+// Les épisodes sont dans {"1":[ep,...],"2":[...]} ou [[ep,...],...] selon le panel : on aplatit.
+static void Flatten(id v, NSMutableArray *out) {
+    if ([v isKindOfClass:NSArray.class]) for (id i in v) Flatten(i, out);
+    else if ([v isKindOfClass:NSDictionary.class]) {
+        if (v[@"id"]) [out addObject:v];
+        else for (id i in [v allValues]) Flatten(i, out);
+    }
+}
+
+static NSInteger EpisodeKey(NSDictionary *e) {
+    return Str(e[@"season"]).integerValue * 100000 + Str(e[@"episode_num"]).integerValue;
+}
+
+NSArray<Channel *> *ParseXtreamEpisodes(id info, NSString *server, NSString *user, NSString *pass) {
+    NSURLComponents *base = XtreamBase(server, NULL);
+    if (!base || ![info isKindOfClass:NSDictionary.class]) return @[];
+    NSString *prefix = base.percentEncodedPath;
+    NSMutableArray *eps = [NSMutableArray array];
+    Flatten(info[@"episodes"], eps);
+    [eps sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        NSInteger x = EpisodeKey(a), y = EpisodeKey(b);
+        return x < y ? NSOrderedAscending : x > y ? NSOrderedDescending : NSOrderedSame;
+    }];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSDictionary *e in eps) {
+        NSString *eid = Str(e[@"id"]);
+        if (!eid.length) continue;
+        NSString *num = Str(e[@"episode_num"]) ?: @"", *title = Str(e[@"title"]);
+        Channel *ch = [Channel new];
+        ch.name = title.length ? (num.length ? [NSString stringWithFormat:@"%@. %@", num, title] : title)
+                               : [NSString stringWithFormat:@"Épisode %@", num];
+        ch.group = [NSString stringWithFormat:@"Saison %@", Str(e[@"season"]) ?: @"1"];
+        ch.url = MediaURL(base, prefix, @"series", user, pass, [NSString stringWithFormat:@"%@.%@", Enc(eid), PlayableExt(Str(e[@"container_extension"]))]);
+        [out addObject:ch];
+    }
+    return out;
+}
+
+// Retourne la qualité (1 à 4) et `base`, le nom sans tags de qualité. "HD1" n'est pas un tag (\b).
+// shortcut: seuls les tags ASCII courants sont reconnus (pas les exposants ᴴᴰ), à étendre au besoin.
+static NSInteger Quality(NSString *name, NSString **base) {
+    static NSRegularExpression *tags, *empty;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        tags = [NSRegularExpression regularExpressionWithPattern:@"\\b(?:UHD|4K|2160P?|FHD|FULL ?HD|1080[PI]?|HD|720P?|SD|576[PI]?|480[PI]?|LQ|HEVC|H\\.?26[45]|[56]0 ?FPS)\\b"
+                                                         options:NSRegularExpressionCaseInsensitive error:nil];
+        empty = [NSRegularExpression regularExpressionWithPattern:@"[\\(\\[\\{]\\s*[\\)\\]\\}]" options:0 error:nil];
+    });
+    NSRange all = NSMakeRange(0, name.length);
+    NSInteger rank = 0;
+    for (NSTextCheckingResult *m in [tags matchesInString:name options:0 range:all]) {
+        NSString *t = [name substringWithRange:m.range].uppercaseString;
+        NSInteger r = [t containsString:@"UHD"] || [t containsString:@"4K"] || [t hasPrefix:@"2160"] ? 4
+                    : [t containsString:@"FHD"] || [t hasPrefix:@"FULL"] || [t hasPrefix:@"1080"] ? 3
+                    : [t isEqualToString:@"HD"] || [t hasPrefix:@"720"] ? 2
+                    : [t isEqualToString:@"SD"] || [t isEqualToString:@"LQ"] || [t hasPrefix:@"576"] || [t hasPrefix:@"480"] ? 1 : 0;
+        rank = MAX(rank, r);
+    }
+    NSString *b = [tags stringByReplacingMatchesInString:name options:0 range:all withTemplate:@" "];
+    b = [empty stringByReplacingMatchesInString:b options:0 range:NSMakeRange(0, b.length) withTemplate:@" "];
+    NSPredicate *nonEmpty = [NSPredicate predicateWithFormat:@"length > 0"];
+    b = [[[b componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] filteredArrayUsingPredicate:nonEmpty] componentsJoinedByString:@" "];
+    *base = [b stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" -|:/"]];
+    return rank ?: 1;
+}
+
+NSArray<Channel *> *GroupByQuality(NSArray<Channel *> *list) {
+    NSMutableArray<NSString *> *order = [NSMutableArray array];
+    NSMutableDictionary<NSString *, NSMutableArray<Channel *> *> *by = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSString *> *bases = [NSMutableDictionary dictionary];
+    for (Channel *c in list) {
+        NSString *b = nil;
+        c.rank = Quality(c.name, &b);
+        if (!b.length) b = c.name; // nom entièrement fait de tags : on ne fusionne pas n'importe quoi
+        NSString *k = [b stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil];
+        if (!by[k]) { by[k] = [NSMutableArray array]; bases[k] = b; [order addObject:k]; }
+        [by[k] addObject:c];
+    }
+    NSArray *labels = @[@"", @"SD", @"HD", @"FHD", @"UHD"];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *k in order) {
+        NSMutableArray<Channel *> *v = by[k];
+        if (v.count == 1) { [out addObject:v[0]]; continue; }
+        [v sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(Channel *a, Channel *b) {
+            return a.rank < b.rank ? NSOrderedAscending : a.rank > b.rank ? NSOrderedDescending : NSOrderedSame;
+        }];
+        NSMutableOrderedSet *seen = [NSMutableOrderedSet orderedSet];
+        for (Channel *c in v) [seen addObject:labels[MIN(MAX(c.rank, 1), 4)]];
+        Channel *row = [Channel new];
+        row.name = bases[k];
+        row.group = v[0].group;
+        row.url = v[0].url;
+        row.rank = v[0].rank;
+        row.variants = v;
+        row.badges = [seen.array componentsJoinedByString:@" · "];
+        [out addObject:row];
     }
     return out;
 }
