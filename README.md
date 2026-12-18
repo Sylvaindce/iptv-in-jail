@@ -1,5 +1,7 @@
 # iptv-in-jail
 
+<p align="center"><img src="assets/logo.png" width="160" alt="Logo"></p>
+
 Client IPTV pour iPad jailbreakés sous **iOS 12** (arm64), avec une interface sombre façon Netflix :
 accueil avec bannière et rangées, chaînes en direct, films, séries, reprise de lecture.
 
