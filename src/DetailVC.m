@@ -212,6 +212,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
 @property (nonatomic, strong) DetailHeader *head;
 @property (nonatomic, strong) NSURL *trailerURL;
 @property (nonatomic, copy) NSArray<NSArray<Channel *> *> *seasons;
+@property (nonatomic, strong) NSURLSession *tmdb; // éphémère (pas de cache disque : la clé est dans l'URL), 3 connexions, annulée au départ de l'écran
 @end
 
 @implementation DetailVC
@@ -259,7 +260,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     [self.head layoutIfNeeded];
-    if (fabs(self.head.fitHeight - self.head.frame.size.height) < 1) return;
+    if (self.head.fitHeight <= 0 || fabs(self.head.fitHeight - self.head.frame.size.height) < 1) return;
     CGRect f = self.head.frame;
     f.size.height = self.head.fitHeight;
     self.head.frame = f;
@@ -323,36 +324,49 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
 }
 
 // Optionnel (clé TMDB dans Paramètres) : complète ce que le panel ne donne pas, sans rien écraser.
-// shortcut: pas de cache applicatif (seulement NSURLCache) et les erreurs TMDB (clé refusée, id inconnu) sont ignorées, on garde ce que le panel a donné.
+// shortcut: pas de cache applicatif et les erreurs TMDB (clé refusée, id inconnu) sont ignorées, on garde ce que le panel a donné.
 - (void)loadTMDB:(NSDictionary *)info {
     NSString *key = TMDBKey(), *tmdb = info[@"tmdb"];
     if (!TMDBEnabled() || !key.length || !tmdb.length) return;
+    NSURLSessionConfiguration *cfg = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+    cfg.HTTPMaximumConnectionsPerHost = 3;
+    self.tmdb = [NSURLSession sessionWithConfiguration:cfg];
     if ([self isSeries]) {
+        dispatch_group_t g = dispatch_group_create();
+        NSMutableDictionary<NSNumber *, NSDictionary *> *got = [NSMutableDictionary dictionary]; // saison -> réponse, touché sur la file principale seulement
         for (NSArray<Channel *> *season in self.seasons) {
             NSInteger n = season.firstObject.season;
             NSURLRequest *r = TMDBRequest([NSString stringWithFormat:@"tv/%@/season/%ld", tmdb, (long)n], key);
             if (!r) continue;
-            [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *e) {
+            dispatch_group_enter(g);
+            [[self.tmdb dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *e) {
                 NSDictionary *by = ParseTMDBSeason(d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil);
-                if (!by.count) return;
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    ApplyTMDBSeason(season, n, by);
-                    [self.tableView reloadData];
-                });
+                dispatch_async(dispatch_get_main_queue(), ^{ if (by.count) got[@(n)] = by; dispatch_group_leave(g); });
             }] resume];
         }
+        dispatch_group_notify(g, dispatch_get_main_queue(), ^{ // un seul rechargement une fois toutes les saisons reçues
+            if (!got.count) return;
+            for (NSArray<Channel *> *season in self.seasons) ApplyTMDBSeason(season, season.firstObject.season, got[@(season.firstObject.season)]);
+            [self.tableView reloadData];
+        });
         return;
     }
     if (info[@"plot"] && info[@"duration"] && info[@"genre"]) return; // rien à compléter
     NSURLRequest *r = TMDBRequest([@"movie/" stringByAppendingString:tmdb], key);
     if (!r) return;
-    [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *e) {
+    [[self.tmdb dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *e) {
         NSDictionary *t = ParseTMDBInfo(d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil);
         if (!t.count) return;
         NSMutableDictionary *merged = [info mutableCopy] ?: [NSMutableDictionary dictionary];
         for (NSString *k in t) if (!merged[k]) merged[k] = t[k];
         dispatch_async(dispatch_get_main_queue(), ^{ [self.head apply:merged group:self.ch.group]; [self.view setNeedsLayout]; });
     }] resume];
+}
+
+// Quitter la fiche abandonne les requêtes TMDB en cours.
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    if (self.isMovingFromParentViewController) [self.tmdb invalidateAndCancel];
 }
 
 #pragma mark - Épisodes

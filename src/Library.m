@@ -10,6 +10,7 @@ NSURLSession *Session(void) {
     dispatch_once(&once, ^{
         NSURLSessionConfiguration *c = NSURLSessionConfiguration.defaultSessionConfiguration;
         c.HTTPAdditionalHeaders = @{@"User-Agent": kUA};
+        c.URLCache = nil; // les URL portent user et mot de passe : pas de copie sur disque (les listes ont leur propre cache, CacheRead)
         s = [NSURLSession sessionWithConfiguration:c];
     });
     return s;

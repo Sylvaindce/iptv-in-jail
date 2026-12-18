@@ -58,6 +58,7 @@ NSDictionary<NSNumber *, NSDictionary *> *ParseTMDBSeason(id json);
 // Réponse de movie/{id} : @{plot, genre, duration} (clés absentes si vides), mêmes clés que ParseXtreamInfo.
 NSDictionary *ParseTMDBInfo(id json);
 // Complète les épisodes de la saison `season` avec ParseTMDBSeason, sans écraser ce que le panel a donné.
+// shortcut: appariement par numéro ; seule une date de diffusion différente écarte un épisode (sans date des deux côtés, on fait confiance au numéro).
 void ApplyTMDBSeason(NSArray<Channel *> *eps, NSInteger season, NSDictionary<NSNumber *, NSDictionary *> *byEpisode);
 
 // `json` : réponse de get_vod_info ou get_series_info. Retourne @{plot, rating, backdrop (NSURL), trailer (NSURL), duration (NSNumber, secondes), genre, tmdb (identifiant, chaîne)} (clés absentes si vides),

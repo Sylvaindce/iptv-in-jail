@@ -2,7 +2,7 @@
 
 <p align="center"><img src="assets/logo.png" width="160" alt="Logo"></p>
 
-Client IPTV pour iPad jailbreakés sous **iOS 12** (arm64), avec une interface sombre façon Netflix :
+Client IPTV pour iPad jailbreakés sous **iOS 12** (jailbreak rootful) et **iOS 15 à 17** (jailbreak rootless), en arm64, avec une interface sombre façon Netflix :
 accueil avec bannière et rangées, chaînes en direct, films, séries, reprise de lecture.
 
 Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) et distribuée en paquet `.deb`
@@ -87,8 +87,13 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 
 ## Appareils compatibles
 
-- iPad sous **iOS 12**, architecture **arm64** : iPad mini 2 et suivants, iPad Air et suivants, iPad 5 et suivants. Jailbreak classique (**rootful**).
-- iPad sous **iOS 15 à 17** avec un jailbreak **rootless** (palera1n, Dopamine...) : paquet `iphoneos-arm64`, installé sous `/var/jb`. Non testé sur appareil.
+| Système | Jailbreak | Paquet | Statut |
+|---|---|---|---|
+| **iOS 12**, arm64 (iPad mini 2 et suivants, iPad Air et suivants, iPad 5 et suivants) | classique (**rootful**) | `iphoneos-arm` | cible principale, testé sur iPad mini 3 |
+| **iOS 15 à 17** (iPad Pro, Air, mini récents...) | **rootless** (palera1n, Dopamine...) | `iphoneos-arm64`, installé sous `/var/jb` | construit par la CI, **non testé sur appareil** |
+
+iOS 13 et 14 ne sont pas visés (ni testés, ni construits spécialement).
+
 - Appareil **jailbreaké** (installation via Sileo ou Zebra).
 - Les iPad 2 / 3 / 4 (32 bits, iOS ≤ 10) ne sont **pas** pris en charge.
 
@@ -174,7 +179,13 @@ Prérequis : **macOS**, [Theos](https://theos.dev) (`$THEOS` défini), `ldid`, `
 l'écran de lancement, c'est ce qui interdit le build sous Linux).
 
 ```sh
-make package          # produit packages/com.sylvaindce.iptv-in-jail_<version>_iphoneos-arm.deb
+make package          # iOS 12, rootful : packages/com.sylvaindce.iptv-in-jail_<version>_iphoneos-arm.deb
+```
+
+Pour le paquet rootless (iOS 15 à 17), `Architecture` de `control` doit valoir `iphoneos-arm64` (la CI le réécrit avant de construire) :
+
+```sh
+make clean && make package THEOS_PACKAGE_SCHEME=rootless   # ..._iphoneos-arm64.deb
 ```
 
 Puis installer le `.deb` sur l'appareil (`dpkg -i`, Filza, ou le dépôt apt).

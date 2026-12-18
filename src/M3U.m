@@ -70,6 +70,12 @@ static NSString *Str(id v) {
     return [v isKindOfClass:NSString.class] ? v : [v isKindOfClass:NSNumber.class] ? [v stringValue] : nil;
 }
 
+// Premier texte non vide : `Str(a) ?: Str(b)` ne suffit pas, "" n'est pas nil.
+static NSString *First(id a, id b) {
+    NSString *x = Str(a);
+    return x.length ? x : Str(b);
+}
+
 static NSURL *ImageURL(id v) {
     NSString *s = Str(v);
     NSURL *u = s.length ? [NSURL URLWithString:s] : nil;
@@ -207,7 +213,7 @@ NSDictionary *ParseXtreamInfo(id json) {
     id bd = i[@"backdrop_path"]; // tableau ou chaîne selon le panel
     if ([bd isKindOfClass:NSArray.class]) bd = [bd firstObject];
     NSMutableDictionary *o = [NSMutableDictionary dictionary];
-    NSString *plot = Str(i[@"plot"]) ?: Str(i[@"description"]), *rating = Str(i[@"rating"]);
+    NSString *plot = First(i[@"plot"], i[@"description"]), *rating = Str(i[@"rating"]);
     NSURL *b = ImageURL(bd);
     if (plot.length) o[@"plot"] = plot;
     if (rating.length) o[@"rating"] = rating;
@@ -227,12 +233,12 @@ NSDictionary *ParseXtreamInfo(id json) {
     NSString *dir = [Str(i[@"director"]) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (dir.length) o[@"director"] = dir;
     NSMutableArray *names = [NSMutableArray array]; // distribution : les 5 premiers noms
-    for (NSString *n in [(Str(i[@"cast"]) ?: Str(i[@"actors"])) componentsSeparatedByString:@","]) {
+    for (NSString *n in [First(i[@"cast"], i[@"actors"]) componentsSeparatedByString:@","]) {
         NSString *nm = [n stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         if (nm.length && names.count < 5) [names addObject:nm];
     }
     if (names.count) o[@"cast"] = [names componentsJoinedByString:@", "];
-    NSString *t = Str(i[@"youtube_trailer"]) ?: Str(i[@"trailer"]); // identifiant de vidéo, ou lien complet selon le panel
+    NSString *t = First(i[@"youtube_trailer"], i[@"trailer"]); // identifiant de vidéo, ou lien complet selon le panel
     if ([t hasPrefix:@"http"]) o[@"trailer"] = [NSURL URLWithString:t];
     else if (t.length && [t rangeOfString:@"^[A-Za-z0-9_-]{6,20}$" options:NSRegularExpressionSearch].location != NSNotFound) // t.length : sur nil, rangeOfString: renvoie {0,0}, pas NSNotFound
         o[@"trailer"] = [NSURL URLWithString:[@"https://www.youtube.com/watch?v=" stringByAppendingString:t]];
@@ -255,6 +261,8 @@ static NSString *Trimmed(id v) {
     return s.length ? s : nil;
 }
 
+static NSString *FrenchDate(NSString *d);
+
 NSDictionary<NSNumber *, NSDictionary *> *ParseTMDBSeason(id json) {
     NSArray *eps = [json isKindOfClass:NSDictionary.class] ? json[@"episodes"] : nil;
     if (![eps isKindOfClass:NSArray.class]) return @{};
@@ -267,7 +275,10 @@ NSDictionary<NSNumber *, NSDictionary *> *ParseTMDBSeason(id json) {
         if ([still hasPrefix:@"/"]) o[@"image"] = [NSURL URLWithString:[@"https://image.tmdb.org/t/p/w300" stringByAppendingString:still]];
         NSInteger min = Str(e[@"runtime"]).integerValue;
         if (min > 0) o[@"duration"] = @(min * 60);
-        if (o.count) out[@(Str(e[@"episode_number"]).integerValue)] = o;
+        if (!o.count) continue;
+        NSString *aired = FrenchDate(Trimmed(e[@"air_date"])); // sert à écarter un épisode qui ne correspond pas à celui du panel
+        if (aired) o[@"aired"] = aired;
+        out[@(Str(e[@"episode_number"]).integerValue)] = o;
     }
     return out;
 }
@@ -289,6 +300,7 @@ NSDictionary *ParseTMDBInfo(id json) {
 void ApplyTMDBSeason(NSArray<Channel *> *eps, NSInteger season, NSDictionary<NSNumber *, NSDictionary *> *by) {
     for (Channel *e in eps) {
         NSDictionary *t = e.season == season ? by[@(e.episode)] : nil;
+        if (e.aired && t[@"aired"] && ![e.aired isEqualToString:t[@"aired"]]) continue; // numérotation différente : on ne mélange pas les synopsis
         if (!e.plot.length) e.plot = t[@"plot"];
         if (!e.image) e.image = t[@"image"];
         if (!e.duration) e.duration = [t[@"duration"] integerValue];
@@ -326,7 +338,7 @@ static NSString *FrenchDate(NSString *d) {
 
 // "Série (FR) FHD - S01E01 - Titre" -> "Titre" : le panel répète le nom de la série et la qualité devant chaque épisode.
 static NSString *EpisodeTitle(NSString *t) {
-    NSRange r = [t rangeOfString:@"^.*\\bS\\d{1,2}E\\d{1,3}\\s*[-:]\\s*" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch];
+    NSRange r = [t rangeOfString:@"^.*?\\bS\\d{1,2}E\\d{1,3}\\s*[-:]\\s*" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch];
     NSString *c = r.location == NSNotFound ? t : [t substringFromIndex:NSMaxRange(r)];
     return c.length ? c : t;
 }

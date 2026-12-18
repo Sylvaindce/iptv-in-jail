@@ -123,6 +123,16 @@ int main(void) {
         assert([ep2[0].plot isEqualToString:@"Synopsis TMDB"] && ep2[0].duration == 3064 && ep2[0].image != nil); // la durée du panel est gardée
         assert(ep2[1].plot == nil && ep2[1].image == nil);
         assert(ParseTMDBSeason(@{@"status_code": @7, @"status_message": @"Invalid API key"}).count == 0 && ParseTMDBSeason(nil).count == 0);
+        // Date différente : l'épisode n'est pas complété ; titre : seul le premier SxxEyy est un préfixe
+        NSArray<Channel *> *ep3 = ParseXtreamEpisodes(@{@"episodes": @{@"1": @[
+            @{@"id": @"1", @"season": @1, @"episode_num": @1, @"title": @"Série S01E01 - Titre S02E03 - suite", @"info": @{@"air_date": @"2023-10-16"}}]}}, @"h", @"u", @"p");
+        assert([ep3[0].name isEqualToString:@"1. Titre S02E03 - suite"]);
+        ApplyTMDBSeason(ep3, 1, ParseTMDBSeason(@{@"episodes": @[@{@"episode_number": @1, @"overview": @"Autre", @"air_date": @"2020-01-01"}]}));
+        assert(ep3[0].plot == nil);
+        ApplyTMDBSeason(ep3, 1, ParseTMDBSeason(@{@"episodes": @[@{@"episode_number": @1, @"overview": @"Bon", @"air_date": @"2023-10-16"}]}));
+        assert([ep3[0].plot isEqualToString:@"Bon"]);
+        // "" n'est pas nil : cast vide, actors rempli
+        assert([ParseXtreamInfo(@{@"info": @{@"cast": @"", @"actors": @"A, B", @"plot": @"", @"description": @"D"}})[@"cast"] isEqualToString:@"A, B"] && [ParseXtreamInfo(@{@"info": @{@"plot": @"", @"description": @"D"}})[@"plot"] isEqualToString:@"D"]);
         NSDictionary *ti = ParseTMDBInfo(@{@"overview": @"Résumé", @"runtime": @120, @"genres": @[@{@"id": @1, @"name": @"Drame"}, @{@"id": @2, @"name": @"Crime"}]});
         assert([ti[@"plot"] isEqualToString:@"Résumé"] && [ti[@"duration"] integerValue] == 7200 && [ti[@"genre"] isEqualToString:@"Drame, Crime"] && ParseTMDBInfo(@{@"overview": @""}).count == 0);
         assert([[TMDBRequest(@"movie/603", @"abc123").URL absoluteString] isEqualToString:@"https://api.themoviedb.org/3/movie/603?language=fr-FR&api_key=abc123"] && TMDBRequest(@"movie/603", @"") == nil);
@@ -179,6 +189,8 @@ int main(void) {
         [ud removeObjectForKey:@"history"]; [ud removeObjectForKey:@"watched"];
         assert([MediaKey(@"http://h:80/movie/u/p/12.mp4") isEqualToString:@"http://h:80/movie/12.mp4"]);
         assert([MediaKey(@"http://h/live/u/p/3.ts") isEqualToString:MediaKey(@"http://h/live/u2/p2/3.ts")] && MediaKey(nil) == nil);
+        assert(![MediaKey(@"http://c/live/bbc/hd/index.m3u8") isEqualToString:MediaKey(@"http://c/live/cnn/hd/index.m3u8")]); // M3U : chemins distincts, clés distinctes
+        assert([MediaKey(@"http://h/live/u/p/3.m3u8") isEqualToString:@"http://h/live/3.m3u8"]);
         Channel *film = [Channel new]; film.name = @"Film"; film.url = [NSURL URLWithString:@"http://h/movie/u/p/12.mp4"];
         Channel *film2 = [Channel new]; film2.url = [NSURL URLWithString:@"http://h/movie/u/NEW/12.mp4"]; // mot de passe changé
         RememberPosition(film, 10, 7200);                       // trop tôt : rien à reprendre

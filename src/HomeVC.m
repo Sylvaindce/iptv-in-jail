@@ -146,6 +146,7 @@ static const NSUInteger kRowMax = 30; // affiches par rangée : au-delà, la gri
 @property (nonatomic, strong) UILabel *empty;
 @property (nonatomic) BOOL dirty;
 @property (nonatomic) BOOL force;   // tirer pour rafraîchir : le prochain chargement ignore le cache disque
+@property (nonatomic, copy) NSString *loadError; // dernière erreur de chargement, affichée à la place de "Chargement…"
 @end
 
 @implementation HomeVC
@@ -187,10 +188,11 @@ static const NSUInteger kRowMax = 30; // affiches par rangée : au-delà, la gri
     self.dirty = NO;
     BOOL refresh = self.force;
     self.force = NO;
+    self.loadError = nil;
     dispatch_group_t g = dispatch_group_create(); // un seul calcul une fois films et séries chargés
     for (NSString *k in @[@"movie", @"series"]) {
         dispatch_group_enter(g);
-        [Library.shared loadKind:k refresh:refresh done:^(NSArray<Channel *> *l, NSError *e) { dispatch_group_leave(g); }];
+        [Library.shared loadKind:k refresh:refresh done:^(NSArray<Channel *> *l, NSError *e) { if (e && !l.count) self.loadError = e.localizedDescription; dispatch_group_leave(g); }];
     }
     dispatch_group_notify(g, dispatch_get_main_queue(), ^{ [self.refreshControl endRefreshing]; [self recompute]; });
 }
@@ -198,6 +200,7 @@ static const NSUInteger kRowMax = 30; // affiches par rangée : au-delà, la gri
 - (void)sourceReset {
     self.dirty = YES;
     self.catalogGen++; // ignore un calcul en cours
+    self.loadError = nil;
     self.catalog = @[];
     self.featured = nil;
     [self rebuild];
@@ -268,6 +271,7 @@ static void AddGroups(NSMutableArray *rows, NSArray<Channel *> *list, NSUInteger
     self.empty.text = rows.count ? nil
         : !CurrentSource() ? @"Aucune source.\nAjoutez-en une dans Paramètres."
         : ![CurrentSource()[@"type"] isEqualToString:@"xtream"] ? @"L'accueil présente les films et séries d'un compte Xtream Codes.\nLes chaînes sont dans Direct."
+        : self.loadError ? [self.loadError stringByAppendingString:@"\nTirez vers le bas pour réessayer."]
         : @"Chargement…";
     [self.tableView reloadData];
 }

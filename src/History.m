@@ -8,9 +8,13 @@ static NSSet<NSString *> *gWatched; // copie en mémoire : IsWatched est appelé
 
 static NSUserDefaults *Defaults(void) { return NSUserDefaults.standardUserDefaults; }
 
+// Seul le schéma Xtream (/<type>/<user>/<pass>/<id numérique>.<ext>) est réduit : une URL M3U comme /live/bbc/hd/index.m3u8 garde son chemin, sinon deux chaînes auraient la même clé.
 NSString *MediaKey(NSString *url) {
     if (!url) return nil;
-    return [url stringByReplacingOccurrencesOfString:@"/(live|movie|series)/[^/]+/[^/]+/" withString:@"/$1/" options:NSRegularExpressionSearch range:NSMakeRange(0, url.length)];
+    static NSRegularExpression *re; // compilée une fois : appelée pour chaque cellule affichée
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ re = [NSRegularExpression regularExpressionWithPattern:@"/(live|movie|series)/[^/]+/[^/]+/(\\d+\\.[A-Za-z0-9]+)$" options:0 error:nil]; });
+    return [re stringByReplacingMatchesInString:url options:0 range:NSMakeRange(0, url.length) withTemplate:@"/$1/$2"];
 }
 
 // Les entrées de l'historique gardent l'URL complète (la rangée "Reprendre" doit pouvoir la lire) ; on les compare par clé.

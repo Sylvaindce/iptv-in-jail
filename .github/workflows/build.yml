@@ -21,7 +21,9 @@ jobs:
       - name: Installer Theos
         run: |
           brew install ldid dpkg
-          git clone --recursive --depth=1 https://github.com/theos/theos.git "$HOME/theos"
+          git clone https://github.com/theos/theos.git "$HOME/theos"
+          git -C "$HOME/theos" checkout bdd2cd1d2fb7b749d43e4bd97df2e36fa2343bdd # version figée : à changer à la main pour mettre Theos à jour
+          git -C "$HOME/theos" submodule update --init --recursive
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
 
       - name: Compiler le .deb (rootful, iOS 12)
