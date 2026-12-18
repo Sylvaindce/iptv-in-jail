@@ -79,6 +79,9 @@ static void EPGSetup(void) {
     dispatch_once(&once, ^{ gEPG = [NSCache new]; gEPGQueue = [NSMutableArray array]; gEPGWaiters = [NSMutableDictionary dictionary]; });
 }
 
+BOOL EPGEnabled(void) { return ![NSUserDefaults.standardUserDefaults boolForKey:@"epgOff"]; }
+void SetEPGEnabled(BOOL on) { [NSUserDefaults.standardUserDefaults setBool:!on forKey:@"epgOff"]; }
+
 NSString *CachedEPG(NSString *eid) {
     EPGSetup();
     NSDictionary *e = [gEPG objectForKey:eid];

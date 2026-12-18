@@ -271,9 +271,11 @@ static NSArray<NSString *> *SortTitles(void) { return @[@"Catégories", @"Récen
 // Direct : programme en cours, demandé seulement pour les cellules visibles.
 - (void)collectionView:(UICollectionView *)cv willDisplayCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)ip {
     if (![self live]) return;
+    PosterCell *c = (PosterCell *)cell;
+    c.epgID = nil;
+    if (!EPGEnabled()) return;
     Channel *ch = [self channelAt:ip];
     NSString *eid = (ch.variants.firstObject ?: ch).epgID; // shortcut: la version la plus basse porte le guide ; si elle n'en a pas, rien ne s'affiche
-    PosterCell *c = (PosterCell *)cell;
     c.epgID = eid;
     if (!eid) return;
     NSString *t = CachedEPG(eid);

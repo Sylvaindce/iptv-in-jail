@@ -1,4 +1,5 @@
 #import "SourcesVC.h"
+#import "Library.h"
 #import "M3U.h"
 #import "Player.h"
 #import "UI.h"
@@ -87,7 +88,7 @@ static UIImage *GitHubMark(void) {
 
 // Réglage du lecteur sous la liste des sources.
 - (void)addPlayerFooter {
-    UIView *f = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 160)];
+    UIView *f = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 208)];
     UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 16, 300, 22)];
     l.text = @"Lecteur de lecture";
     l.textColor = UIColor.lightGrayColor;
@@ -96,7 +97,16 @@ static UIImage *GitHubMark(void) {
     [f addSubview:l];
     [f addSubview:p];
     UIButton *g = [UIButton buttonWithType:UIButtonTypeSystem];
-    g.frame = CGRectMake(16, 104, 320, 40);
+    UILabel *el = [[UILabel alloc] initWithFrame:CGRectMake(16, 96, 260, 31)];
+    el.text = @"Programme en cours (Direct)";
+    el.textColor = UIColor.lightGrayColor;
+    UISwitch *es = [UISwitch new];
+    es.frame = CGRectMake(285, 96, 51, 31);
+    es.on = EPGEnabled();
+    [es addTarget:self action:@selector(epgChanged:) forControlEvents:UIControlEventValueChanged];
+    [f addSubview:el];
+    [f addSubview:es];
+    g.frame = CGRectMake(16, 152, 320, 40);
     g.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
     [g setImage:[GitHubMark() imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal] forState:UIControlStateNormal];
     [g setTitle:@"  Sylvaindce/iptv-in-jail" forState:UIControlStateNormal];
@@ -104,6 +114,8 @@ static UIImage *GitHubMark(void) {
     [f addSubview:g];
     self.tableView.tableFooterView = f;
 }
+
+- (void)epgChanged:(UISwitch *)s { SetEPGEnabled(s.on); } // Direct recharge ses cellules visibles à sa prochaine apparition
 
 - (void)openGitHub {
     [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"https://github.com/Sylvaindce/iptv-in-jail"] options:@{} completionHandler:nil];
