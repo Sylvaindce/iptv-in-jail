@@ -173,7 +173,7 @@ static const CGFloat kHeaderHeight = 390;
 // Pas d'API SensCritique : on ouvre sa recherche avec le titre nettoyé (shortcut: il faut taper sur le bon résultat).
 - (void)openCritic {
     NSURLComponents *c = [NSURLComponents componentsWithString:@"https://www.senscritique.com/search"];
-    c.queryItems = @[[NSURLQueryItem queryItemWithName:@"q" value:SearchTitle(self.ch.name)]];
+    c.queryItems = @[[NSURLQueryItem queryItemWithName:@"query" value:SearchTitle(self.ch.name)]];
     [self open:c.URL];
 }
 
