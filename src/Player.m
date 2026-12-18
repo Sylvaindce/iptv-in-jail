@@ -218,6 +218,10 @@ static NSString *SafeURL(NSURL *u) {
     if (!self.isBeingDismissed) return;
     [self save];
     if (self.ticker) { [self.player removeTimeObserver:self.ticker]; self.ticker = nil; }
+    // Ferme la connexion tout de suite : un fournisseur à une seule connexion refuse (509) la lecture suivante sinon.
+    [self unwatch];
+    [self.player pause];
+    [self.player replaceCurrentItemWithPlayerItem:nil];
 }
 
 @end
