@@ -15,6 +15,8 @@
 @property (nonatomic) BOOL dirty;                              // à (re)charger à la prochaine apparition
 @property (nonatomic, strong) NSMutableSet<NSString *> *collapsed; // titres des catégories réduites
 @property (nonatomic, strong) UIBarButtonItem *toggleAll;
+@property (nonatomic, strong) UIBarButtonItem *formatBtn;      // debug : filtre par extension de fichier (films)
+@property (nonatomic, copy) NSString *format;                  // extension filtrée, nil = toutes
 @property (nonatomic) CGFloat lastWidth;                       // largeur pour laquelle la taille des cellules a été calculée
 @end
 
@@ -60,6 +62,10 @@
     self.navigationItem.searchController = self.search;
     self.toggleAll = [[UIBarButtonItem alloc] initWithTitle:@"Tout réduire" style:UIBarButtonItemStylePlain target:self action:@selector(toggleAllSections)];
     self.navigationItem.rightBarButtonItem = self.toggleAll;
+    if ([self.kind isEqualToString:@"movie"]) {
+        self.formatBtn = [[UIBarButtonItem alloc] initWithTitle:@"Format" style:UIBarButtonItemStylePlain target:self action:@selector(pickFormat:)];
+        self.navigationItem.rightBarButtonItems = @[self.toggleAll, self.formatBtn];
+    }
 
     cv.refreshControl = [UIRefreshControl new];
     [cv.refreshControl addTarget:self action:@selector(refresh) forControlEvents:UIControlEventValueChanged];
@@ -95,6 +101,7 @@
 // Source changée : on vide l'écran ; le rechargement attend l'apparition de l'onglet (inutile pour les onglets cachés).
 - (void)sourceReset {
     self.all = @[];
+    self.format = nil;
     [self.collapsed removeAllObjects];
     self.dirty = YES;
     self.message = nil;
@@ -122,6 +129,25 @@
     }];
 }
 
+// Extensions d'un élément : celles de ses versions s'il est fusionné, sinon la sienne.
+static NSArray<NSString *> *Exts(Channel *c) {
+    NSMutableArray *r = [NSMutableArray array];
+    for (Channel *v in c.variants ?: @[c]) [r addObject:v.url.pathExtension.lowercaseString ?: @""];
+    return r;
+}
+
+- (void)pickFormat:(UIBarButtonItem *)sender {
+    NSCountedSet *n = [NSCountedSet set];
+    for (Channel *c in self.all) for (NSString *e in [NSSet setWithArray:Exts(c)]) [n addObject:e];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Format (debug)" message:@"Filtre les films par extension de fichier" preferredStyle:UIAlertControllerStyleActionSheet];
+    [a addAction:[UIAlertAction actionWithTitle:@"Tous" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { self.format = nil; [self rebuild]; }]];
+    for (NSString *e in [n.allObjects sortedArrayUsingSelector:@selector(compare:)])
+        [a addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@ (%lu)", e.length ? e : @"?", (unsigned long)[n countForObject:e]] style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { self.format = e; [self rebuild]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Annuler" style:UIAlertActionStyleCancel handler:nil]];
+    a.popoverPresentationController.barButtonItem = sender;
+    [self presentViewController:a animated:YES completion:nil];
+}
+
 // Regroupe `all` par catégorie (ordre de première apparition) après filtrage par la recherche.
 - (void)rebuild {
     NSString *text = self.search.searchBar.text ?: @"";
@@ -130,6 +156,7 @@
     NSMutableDictionary<NSString *, NSMutableArray *> *by = [NSMutableDictionary dictionary];
     for (Channel *c in self.all) {
         if (q.length && ![c.key containsString:q]) continue;
+        if (self.format && ![Exts(c) containsObject:self.format]) continue;
         NSString *g = c.group ?: @"Autres";
         if (!by[g]) { by[g] = [NSMutableArray array]; [order addObject:g]; }
         [by[g] addObject:c];
@@ -137,6 +164,7 @@
     NSMutableArray *s = [NSMutableArray array];
     for (NSString *g in order) [s addObject:@{@"title": g, @"items": by[g]}];
     self.sections = s;
+    self.formatBtn.title = self.format ? [NSString stringWithFormat:@"Format : %@", self.format] : @"Format";
     self.toggleAll.title = s.count && [self allCollapsed] ? @"Tout déplier" : @"Tout réduire";
     self.empty.text = s.count ? nil : (q.length && self.all.count ? @"Aucun résultat." : self.message);
     [self.collectionView reloadData];
