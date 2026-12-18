@@ -1,5 +1,6 @@
 #import "ChannelsVC.h"
 #import "DetailVC.h"
+#import "Favorites.h"
 #import "Library.h"
 #import "Player.h"
 #import "SourcesVC.h"
@@ -16,6 +17,7 @@
 @property (nonatomic, strong) NSMutableSet<NSString *> *collapsed; // titres des catégories réduites
 @property (nonatomic, strong) UIBarButtonItem *toggleAll;
 @property (nonatomic, strong) UIBarButtonItem *optionsBtn;     // films et séries : tri, format de fichier (debug), tout réduire
+@property (nonatomic) BOOL favDirty;                           // un favori a changé ailleurs (fiche) : section ★ à refaire à la prochaine apparition
 @property (nonatomic) NSInteger sortMode;                      // 0 catégories, 1 récents, 2 mieux notés, 3 A–Z
 @property (nonatomic, copy) NSArray<Channel *> *sortedCache;   // `all` trié selon sortedMode, recalculé seulement si l'un des deux change
 @property (nonatomic, copy) NSArray<Channel *> *sortedBase;
@@ -75,11 +77,15 @@
     [cv.refreshControl addTarget:self action:@selector(refresh) forControlEvents:UIControlEventValueChanged];
     [cv addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)]];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sourceReset) name:LibraryResetNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(favoritesChanged) name:FavoritesChangedNotification object:nil];
 }
+
+- (void)favoritesChanged { self.favDirty = YES; }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self reloadIfNeeded];
+    if (self.favDirty) [self rebuild];
 }
 
 - (void)reloadIfNeeded {
@@ -192,14 +198,19 @@ static NSArray<NSString *> *SortTitles(void) { return @[@"Catégories", @"Récen
     NSString *q = text.length ? FoldedKey(text) : @"";
     NSMutableArray<NSString *> *order = [NSMutableArray array];
     NSMutableDictionary<NSString *, NSMutableArray *> *by = [NSMutableDictionary dictionary];
+    NSMutableArray<Channel *> *favs = [NSMutableArray array];
+    BOOL grouped = !self.sortMode;
+    self.favDirty = NO;
     for (Channel *c in (self.sortMode ? [self sortedAll] : self.all)) {
         if (q.length && ![c.key containsString:q]) continue;
         if (self.format && ![Exts(c) containsObject:self.format]) continue;
         NSString *g = self.sortMode ? SortTitles()[self.sortMode] : (c.group ?: @"Autres");
         if (!by[g]) { by[g] = [NSMutableArray array]; [order addObject:g]; }
         [by[g] addObject:c];
+        if (grouped && IsFavorite(c)) [favs addObject:c];
     }
     NSMutableArray *s = [NSMutableArray array];
+    if (favs.count) [s addObject:@{@"title": @"★ Favoris", @"items": favs}]; // même objets que dans leur catégorie
     for (NSString *g in order) [s addObject:@{@"title": g, @"items": by[g]}];
     self.sections = s;
     self.optionsBtn.title = self.sortMode || self.format ? @"Options •" : @"Options";
@@ -260,15 +271,19 @@ static NSArray<NSString *> *SortTitles(void) { return @[@"Catégories", @"Récen
     OpenChannel(self, [self channelAt:ip]);
 }
 
-// Appui long sur une chaîne regroupée : choix de la qualité. Sans effet sur les autres lignes.
+// Appui long : favori et, pour une ligne regroupée, choix de la qualité / version.
 - (void)longPress:(UILongPressGestureRecognizer *)g {
     if (g.state != UIGestureRecognizerStateBegan) return;
     NSIndexPath *ip = [self.collectionView indexPathForItemAtPoint:[g locationInView:self.collectionView]];
     Channel *ch = ip ? [self channelAt:ip] : nil;
-    if (!ch.variants) return;
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:ch.name message:@"Choisir la qualité" preferredStyle:UIAlertControllerStyleActionSheet];
+    if (!ch) return;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:ch.name message:ch.variants ? @"Choisir la qualité" : nil preferredStyle:UIAlertControllerStyleActionSheet];
     for (Channel *v in ch.variants)
         [a addAction:[UIAlertAction actionWithTitle:v.name style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { OpenChannel(self, v); }]];
+    [a addAction:[UIAlertAction actionWithTitle:IsFavorite(ch) ? @"★ Retirer des favoris" : @"☆ Ajouter aux favoris" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        ToggleFavorite(ch);
+        [self rebuild];
+    }]];
     [a addAction:[UIAlertAction actionWithTitle:@"Annuler" style:UIAlertActionStyleCancel handler:nil]];
     UICollectionViewCell *cell = [self.collectionView cellForItemAtIndexPath:ip];
     a.popoverPresentationController.sourceView = cell; // obligatoire sur iPad

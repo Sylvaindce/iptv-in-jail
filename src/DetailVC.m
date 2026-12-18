@@ -1,4 +1,5 @@
 #import "DetailVC.h"
+#import "Favorites.h"
 #import "Library.h"
 #import "Player.h"
 #import "SourcesVC.h"
@@ -171,6 +172,8 @@ static const CGFloat kHeaderHeight = 340;
     [self.head.play addTarget:self action:@selector(playResume) forControlEvents:UIControlEventTouchUpInside];
     [self.head.restart addTarget:self action:@selector(playFromStart) forControlEvents:UIControlEventTouchUpInside];
     self.tableView.tableHeaderView = self.head;
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:nil style:UIBarButtonItemStylePlain target:self action:@selector(toggleFav)];
+    [self updateFav];
     [self fetch];
 }
 
@@ -180,6 +183,9 @@ static const CGFloat kHeaderHeight = 340;
     [self.head setResume:ResumePosition(self.ch) series:[self isSeries]];
     [self.tableView reloadData];
 }
+
+- (void)updateFav { self.navigationItem.rightBarButtonItem.title = IsFavorite(self.ch) ? @"★ Favori" : @"☆ Favori"; }
+- (void)toggleFav { ToggleFavorite(self.ch); [self updateFav]; }
 
 - (void)playResume { PlayChannel(self, self.ch, YES); }
 - (void)playFromStart { PlayChannel(self, self.ch, NO); }

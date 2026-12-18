@@ -1,5 +1,6 @@
 #import "HomeVC.h"
 #import "DetailVC.h"
+#import "Favorites.h"
 #import "Library.h"
 #import "Player.h"
 #import "SourcesVC.h"
@@ -247,6 +248,8 @@ static void AddGroups(NSMutableArray *rows, NSArray<Channel *> *list, NSUInteger
     NSMutableArray *rows = [NSMutableArray array];
     NSArray *resume = ResumeList();
     if (resume.count) [rows addObject:@{@"title": @"Reprendre la lecture", @"items": resume}];
+    NSArray *favs = FavoriteList();
+    if (favs.count) [rows addObject:@{@"title": @"Mes favoris", @"items": favs}];
     [rows addObjectsFromArray:self.catalog];
     self.rows = rows;
 

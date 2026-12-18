@@ -49,6 +49,8 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 - **Recherche** instantanée (insensible à la casse et aux accents, avec anti-rebond).
 - **Catégories repliables** : toucher un en-tête les réduit ; « Tout réduire / Tout déplier » permet de sauter d'une
   catégorie à l'autre (bouton en Direct, menu « Options » en Films et Séries).
+- **Favoris** : appui long sur une chaîne, un film ou une série (ou bouton ☆ sur la fiche). Ils apparaissent dans la section « ★ Favoris »
+  en tête de chaque onglet et dans la rangée « Mes favoris » de l'accueil. Ils sont propres à chaque source.
 - **Tri** (Films et Séries, menu « Options ») : catégories, récents, mieux notés ou A–Z. Les trois derniers affichent une liste
   unique. Les films ont aussi un filtre par extension de fichier (mp4, mkv…), pratique pour tester un format.
 - **Fusion des versions** : « TF1 SD / HD / FHD » ou « Film (HD) / Film (4K) » forment une seule ligne ou affiche. Un appui long
