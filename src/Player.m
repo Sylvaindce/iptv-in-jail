@@ -136,10 +136,18 @@ void PlayChannel(UIViewController *from, Channel *ch, BOOL resume) {
         if ([UIApplication.sharedApplication canOpenURL:v]) { [UIApplication.sharedApplication openURL:v options:@{} completionHandler:nil]; return; }
         // VLC désinstallé depuis : on retombe sur le lecteur intégré.
     }
+    // AVPlayer ne lit pas mkv/avi : VLC si présent, sinon on tente la sortie HLS du panel (non garanti selon le fournisseur).
+    NSURL *play = ch.url;
+    NSString *ext = ch.url.pathExtension.lowercaseString;
+    if (ext.length && ![@[@"mp4", @"m4v", @"mov", @"m3u8", @"ts"] containsObject:ext]) {
+        NSURL *v = VLCURL(ch.url);
+        if ([UIApplication.sharedApplication canOpenURL:v]) { [UIApplication.sharedApplication openURL:v options:@{} completionHandler:nil]; return; }
+        play = [[ch.url URLByDeletingPathExtension] URLByAppendingPathExtension:@"m3u8"];
+    }
     PlayerVC *p = [PlayerVC new];
     p.channel = ch;
     // Clé non documentée mais stable depuis iOS 5 : fait suivre le User-Agent aux requêtes HLS.
-    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:ch.url options:@{@"AVURLAssetHTTPHeaderFieldsKey": @{@"User-Agent": kUA}}];
+    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:play options:@{@"AVURLAssetHTTPHeaderFieldsKey": @{@"User-Agent": kUA}}];
     AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:asset];
     [p watch:item];
     p.player = [AVPlayer playerWithPlayerItem:item];

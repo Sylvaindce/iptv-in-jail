@@ -90,11 +90,8 @@ NSArray<NSString *> *XtreamActions(NSString *kind) {
     return @[@"get_live_streams", @"get_live_categories"];
 }
 
-// AVPlayer ne lit que mp4/m4v/mov. Pour mkv/avi on tente la sortie HLS du panel (non garanti selon le fournisseur).
-static NSString *PlayableExt(NSString *ext) {
-    NSString *e = ext.lowercaseString;
-    return [@[@"mp4", @"m4v", @"mov"] containsObject:e] ? e : @"m3u8";
-}
+// Extension du conteneur telle que déclarée par le panel (mp4 si absente). Player.m décide comment lire mkv/avi.
+static NSString *VODExt(NSString *ext) { return ext.length ? ext.lowercaseString : @"mp4"; }
 
 // type : live / movie / series ; file : "<id>.<ext>" déjà encodé.
 static NSURL *MediaURL(NSURLComponents *base, NSString *prefix, NSString *type, NSString *user, NSString *pass, NSString *file) {
@@ -160,7 +157,7 @@ NSArray<Channel *> *ParseXtream(NSString *kind, id streams, id cats, NSString *s
         if (movie) ch.vodID = sid;
         if (series) ch.seriesID = sid;
         else {
-            NSString *ext = movie ? PlayableExt(Str(s[@"container_extension"])) : @"m3u8";
+            NSString *ext = movie ? VODExt(Str(s[@"container_extension"])) : @"m3u8";
             ch.url = MediaURL(base, prefix, movie ? @"movie" : @"live", user, pass, [NSString stringWithFormat:@"%@.%@", Enc(sid), ext]);
         }
         [out addObject:ch];
@@ -221,7 +218,7 @@ NSArray<Channel *> *ParseXtreamEpisodes(id info, NSString *server, NSString *use
         ch.name = title.length ? (num.length ? [NSString stringWithFormat:@"%@. %@", num, title] : title)
                                : [NSString stringWithFormat:@"Épisode %@", num];
         ch.group = [NSString stringWithFormat:@"Saison %@", Str(e[@"season"]) ?: @"1"];
-        ch.url = MediaURL(base, prefix, @"series", user, pass, [NSString stringWithFormat:@"%@.%@", Enc(eid), PlayableExt(Str(e[@"container_extension"]))]);
+        ch.url = MediaURL(base, prefix, @"series", user, pass, [NSString stringWithFormat:@"%@.%@", Enc(eid), VODExt(Str(e[@"container_extension"]))]);
         [out addObject:ch];
     }
     return out;

@@ -49,12 +49,12 @@ int main(void) {
         assert([XtreamNormalize(@" h.tv/ ", @"a", @"b")[@"server"] isEqualToString:@"http://h.tv"]);
         assert(XtreamNormalize(@"", @"a", @"b") == nil);
 
-        // Films : mp4 direct, mkv -> HLS (AVPlayer ne lit pas mkv)
+        // Films : extension du conteneur conservée
         NSArray *vod = @[@{@"name": @"Film A", @"stream_id": @5, @"container_extension": @"mp4", @"category_id": @"3"},
                          @{@"name": @"Film B", @"stream_id": @6, @"container_extension": @"mkv"}];
         NSArray<Channel *> *m = ParseXtream(@"movie", vod, ct, @"h", @"u", @"p");
         assert([m[0].url.absoluteString isEqualToString:@"http://h/movie/u/p/5.mp4"] && [m[0].group isEqualToString:@"France"]);
-        assert([m[1].url.absoluteString isEqualToString:@"http://h/movie/u/p/6.m3u8"]);
+        assert([m[1].url.absoluteString isEqualToString:@"http://h/movie/u/p/6.mkv"]);
         assert([XtreamActions(@"movie")[0] isEqualToString:@"get_vod_streams"]);
         assert([XtreamActions(@"series")[1] isEqualToString:@"get_series_categories"]);
 
@@ -91,7 +91,7 @@ int main(void) {
         assert(ep.count == 3);
         assert([ep[0].name isEqualToString:@"1. Un"] && [ep[0].group isEqualToString:@"Saison 1"]);
         assert([ep[0].url.absoluteString isEqualToString:@"http://h/series/u/p/11.mp4"]);
-        assert([ep[1].url.absoluteString isEqualToString:@"http://h/series/u/p/12.m3u8"]);
+        assert([ep[1].url.absoluteString isEqualToString:@"http://h/series/u/p/12.mkv"]);
         assert([ep[2].group isEqualToString:@"Saison 2"]);
         // Forme "tableau de tableaux" et réponse sans épisodes
         assert(ParseXtreamEpisodes(@{@"episodes": @[@[info[@"episodes"][@"1"][1]]]}, @"h", @"u", @"p").count == 1);
