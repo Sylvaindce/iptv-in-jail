@@ -212,7 +212,7 @@ static UIImage *GitHubMark(void) {
     NSDictionary *s = self.items[ip.row];
     if (t.isEditing) { [t deselectRowAtIndexPath:ip animated:YES]; [self form:s type:s[@"type"]]; return; }
     if (![s[@"id"] isEqualToString:CurrentSourceID()]) { SetCurrent(s[@"id"]); [self changed]; }
-    [self.navigationController popViewControllerAnimated:YES];
+    [t reloadData]; // la coche suit la source active (l'écran est la racine d'un onglet : plus de retour en arrière)
 }
 
 - (void)tableView:(UITableView *)t commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)ip {
