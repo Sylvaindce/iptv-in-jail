@@ -63,6 +63,8 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 
 **Lecture**
 - Lecteur intégré (`AVPlayerViewController`) avec Picture-in-Picture, ou **VLC** si l'application est installée.
+- **Bande-annonce et SensCritique** : sur la fiche d'un film ou d'une série, « Bande-annonce » ouvre le lien YouTube fourni par le panel
+  (le bouton n'apparaît que s'il en fournit un) et « SensCritique » ouvre la recherche du site avec le titre (pas d'API : il faut taper sur le bon résultat).
 - **Reprise** : la position est enregistrée toutes les 10 secondes (20 titres gardés). Le bouton devient « Reprendre à mm:ss ».
 - **Vu** : un film ou un épisode passe en « vu » à 95 % avec le lecteur intégré (coche sur l'affiche, « ✓ » devant l'épisode). On peut aussi
   le marquer à la main (bouton « Marquer vu » d'un film, balayage vers la gauche sur un épisode). Une barre rouge sous l'affiche montre la

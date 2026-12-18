@@ -72,6 +72,10 @@ int main(void) {
         assert([fs[0].image.absoluteString isEqualToString:@"http://i/c.jpg"] && [fs[0].plot isEqualToString:@"Synopsis"] && fs[0].vodID == nil);
         NSDictionary *vi = ParseXtreamInfo(@{@"info": @{@"plot": @"P", @"rating": @8, @"backdrop_path": @[@"http://i/b.jpg"]}});
         assert([vi[@"plot"] isEqualToString:@"P"] && [vi[@"rating"] isEqualToString:@"8"] && [[vi[@"backdrop"] absoluteString] isEqualToString:@"http://i/b.jpg"]);
+        assert([[ParseXtreamInfo(@{@"info": @{@"youtube_trailer": @"dQw4w9WgXcQ"}})[@"trailer"] absoluteString] isEqualToString:@"https://www.youtube.com/watch?v=dQw4w9WgXcQ"]);
+        assert([[ParseXtreamInfo(@{@"info": @{@"youtube_trailer": @"https://youtu.be/x"}})[@"trailer"] absoluteString] isEqualToString:@"https://youtu.be/x"]);
+        assert(ParseXtreamInfo(@{@"info": @{@"youtube_trailer": @"pas un id !"}})[@"trailer"] == nil);
+        assert([SearchTitle(@"FR - Le Film (2020) [4K]") isEqualToString:@"Le Film"] && [SearchTitle(@"Alien") isEqualToString:@"Alien"]);
         assert(ParseXtreamInfo(@"x") == nil && ParseXtreamInfo(@{@"info": @{}}).count == 0);
         assert([ParseM3U(@"#EXTINF:-1 tvg-logo=\"http://i/l.png\",A\nhttp://h/a\n")[0].image.absoluteString isEqualToString:@"http://i/l.png"]);
 

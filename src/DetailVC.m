@@ -41,13 +41,13 @@ static NSArray<NSArray<Channel *> *> *Seasons(NSArray<Channel *> *eps) {
 
 #pragma mark - En-tête
 
-static const CGFloat kHeaderHeight = 340;
+static const CGFloat kHeaderHeight = 390;
 
 @interface DetailHeader : UIView
 @property (nonatomic, strong) UIImageView *backdrop, *poster;
 @property (nonatomic, strong) UILabel *titleL, *meta, *plot;
 @property (nonatomic, strong) UISegmentedControl *picker;
-@property (nonatomic, strong) UIButton *play, *restart;
+@property (nonatomic, strong) UIButton *play, *restart, *trailer, *critic;
 @end
 
 @implementation DetailHeader
@@ -76,7 +76,10 @@ static const CGFloat kHeaderHeight = 340;
         _picker = PlayerPicker();
         _play = Pill(@"▶  Lecture", YES);
         _restart = Pill(@"Depuis le début", NO);
-        for (UIView *v in @[_backdrop, _poster, _titleL, _meta, _plot, _picker, _play, _restart]) [self addSubview:v];
+        _trailer = Pill(@"Bande-annonce", NO);
+        _trailer.hidden = YES; // tant que le panel n'a pas fourni de lien
+        _critic = Pill(@"SensCritique", NO);
+        for (UIView *v in @[_backdrop, _poster, _titleL, _meta, _plot, _picker, _play, _restart, _trailer, _critic]) [self addSubview:v];
     }
     return self;
 }
@@ -98,6 +101,10 @@ static const CGFloat kHeaderHeight = 340;
     y += 42;
     self.play.frame = CGRectMake(x, y, [self.play intrinsicContentSize].width, 38);
     self.restart.frame = CGRectMake(CGRectGetMaxX(self.play.frame) + 12, y, [self.restart intrinsicContentSize].width, 38);
+    if (!self.play.hidden) y += 46; // série : la rangée des boutons de lecture est libre
+    self.trailer.frame = CGRectMake(x, y, [self.trailer intrinsicContentSize].width, 38);
+    CGFloat cx = self.trailer.hidden ? x : CGRectGetMaxX(self.trailer.frame) + 12;
+    self.critic.frame = CGRectMake(cx, y, [self.critic intrinsicContentSize].width, 38);
 }
 
 - (void)fill:(Channel *)c {
@@ -123,6 +130,7 @@ static const CGFloat kHeaderHeight = 340;
 - (void)apply:(NSDictionary *)info group:(NSString *)g {
     if (info[@"plot"]) self.plot.text = info[@"plot"];
     if (info[@"rating"]) [self setRating:info[@"rating"] group:g];
+    self.trailer.hidden = !info[@"trailer"];
     NSURL *b = info[@"backdrop"];
     if (!b) { [self setNeedsLayout]; return; }
     __weak DetailHeader *w = self;
@@ -146,6 +154,7 @@ static const CGFloat kHeaderHeight = 340;
 @interface DetailVC ()
 @property (nonatomic, strong) Channel *ch;
 @property (nonatomic, strong) DetailHeader *head;
+@property (nonatomic, strong) NSURL *trailerURL;
 @property (nonatomic, copy) NSArray<NSArray<Channel *> *> *seasons;
 @end
 
@@ -157,6 +166,15 @@ static const CGFloat kHeaderHeight = 340;
         self.title = ch.name;
     }
     return self;
+}
+
+- (void)open:(NSURL *)u { if (u) [UIApplication.sharedApplication openURL:u options:@{} completionHandler:nil]; }
+- (void)openTrailer { [self open:self.trailerURL]; }
+// Pas d'API SensCritique : on ouvre sa recherche avec le titre nettoyé (shortcut: il faut taper sur le bon résultat).
+- (void)openCritic {
+    NSURLComponents *c = [NSURLComponents componentsWithString:@"https://www.senscritique.com/search"];
+    c.queryItems = @[[NSURLQueryItem queryItemWithName:@"q" value:SearchTitle(self.ch.name)]];
+    [self open:c.URL];
 }
 
 - (BOOL)isSeries { return self.ch.seriesID != nil; }
@@ -171,6 +189,8 @@ static const CGFloat kHeaderHeight = 340;
     [self.head fill:self.ch];
     [self.head.play addTarget:self action:@selector(playResume) forControlEvents:UIControlEventTouchUpInside];
     [self.head.restart addTarget:self action:@selector(playFromStart) forControlEvents:UIControlEventTouchUpInside];
+    [self.head.trailer addTarget:self action:@selector(openTrailer) forControlEvents:UIControlEventTouchUpInside];
+    [self.head.critic addTarget:self action:@selector(openCritic) forControlEvents:UIControlEventTouchUpInside];
     self.tableView.tableHeaderView = self.head;
     UIBarButtonItem *fav = [[UIBarButtonItem alloc] initWithTitle:nil style:UIBarButtonItemStylePlain target:self action:@selector(toggleFav)];
     self.navigationItem.rightBarButtonItems = [self isSeries] ? @[fav] : @[fav, [[UIBarButtonItem alloc] initWithTitle:nil style:UIBarButtonItemStylePlain target:self action:@selector(toggleSeen)]];
@@ -222,6 +242,7 @@ static const CGFloat kHeaderHeight = 340;
         NSDictionary *info = ParseXtreamInfo(j);
         NSError *err = e ?: HTTPError(r);
         dispatch_async(dispatch_get_main_queue(), ^{
+            self.trailerURL = info[@"trailer"];
             [self.head apply:info group:self.ch.group];
             if (!series) return;
             self.seasons = Seasons(eps);

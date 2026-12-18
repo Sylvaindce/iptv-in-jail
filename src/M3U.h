@@ -50,6 +50,8 @@ NSArray<Channel *> *ParseXtreamEpisodes(id info, NSString *server, NSString *use
 // `json` : réponse de get_vod_info ou get_series_info. Retourne @{plot, rating, backdrop (NSURL)} (clés absentes si vides),
 // ou nil si la réponse n'a pas de bloc "info".
 NSDictionary *ParseXtreamInfo(id json);
+// Clé "trailer" (NSURL YouTube) en plus si le panel en fournit un. SearchTitle : "FR - Titre (2020) [4K]" -> "Titre".
+NSString *SearchTitle(NSString *name);
 
 // `json` : réponse de get_short_epg. Retourne @{title, stop (NSNumber, timestamp, 0 si inconnu)} pour l'émission en cours à `now`
 // (les titres sont en base64 chez Xtream, en clair chez certains panels), ou nil s'il n'y en a pas.

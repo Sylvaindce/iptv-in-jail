@@ -203,7 +203,18 @@ NSDictionary *ParseXtreamInfo(id json) {
     if (plot.length) o[@"plot"] = plot;
     if (rating.length) o[@"rating"] = rating;
     if (b) o[@"backdrop"] = b;
+    NSString *t = Str(i[@"youtube_trailer"]) ?: Str(i[@"trailer"]); // identifiant de vidéo, ou lien complet selon le panel
+    if ([t hasPrefix:@"http"]) o[@"trailer"] = [NSURL URLWithString:t];
+    else if ([t rangeOfString:@"^[A-Za-z0-9_-]{6,20}$" options:NSRegularExpressionSearch].location != NSNotFound)
+        o[@"trailer"] = [NSURL URLWithString:[@"https://www.youtube.com/watch?v=" stringByAppendingString:t]];
     return o;
+}
+
+// Titre débarrassé des préfixes de langue ("FR - ") et des tags entre parenthèses ou crochets, pour une recherche.
+NSString *SearchTitle(NSString *name) {
+    NSString *s = [name stringByReplacingOccurrencesOfString:@"\\s*[\\(\\[][^\\)\\]]*[\\)\\]]" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, name.length)];
+    s = [s stringByReplacingOccurrencesOfString:@"^\\s*[A-Z]{2,3}\\s*[-:|]\\s*" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, s.length)];
+    return [s stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 }
 
 // Les épisodes sont dans {"1":[ep,...],"2":[...]} ou [[ep,...],...] selon le panel : on aplatit.
