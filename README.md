@@ -84,7 +84,8 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 
 ## Appareils compatibles
 
-- iPad sous **iOS 12**, architecture **arm64** : iPad mini 2 et suivants, iPad Air et suivants, iPad 5 et suivants.
+- iPad sous **iOS 12**, architecture **arm64** : iPad mini 2 et suivants, iPad Air et suivants, iPad 5 et suivants. Jailbreak classique (**rootful**).
+- iPad sous **iOS 15 à 17** avec un jailbreak **rootless** (palera1n, Dopamine...) : paquet `iphoneos-arm64`, installé sous `/var/jb`. Non testé sur appareil.
 - Appareil **jailbreaké** (installation via Sileo ou Zebra).
 - Les iPad 2 / 3 / 4 (32 bits, iOS ≤ 10) ne sont **pas** pris en charge.
 
@@ -98,7 +99,7 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
    https://sylvaindce.github.io/iptv-in-jail/
    ```
 
-2. Installer le paquet **iptv-in-jail**.
+2. Installer le paquet **iptv-in-jail**. Le dépôt contient deux paquets de même nom ; le gestionnaire de paquets garde celui de son architecture (`iphoneos-arm` pour iOS 12, `iphoneos-arm64` pour un jailbreak rootless).
 3. Si l'icône n'apparaît pas, lancer `uicache` ou redémarrer le SpringBoard (le script `postinst` le fait normalement).
 
 Le dépôt est regénéré et publié sur GitHub Pages à chaque push sur `main`. Pour recevoir une mise à jour, la version de

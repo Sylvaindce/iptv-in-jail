@@ -12,7 +12,7 @@ iptv-in-jail: an Objective-C (ARC) UIKit IPTV client for jailbroken iPads on iOS
   `clang -fobjc-arc -framework Foundation tests/m3u_test.m src/M3U.m src/History.m -o /tmp/m3u_test && /tmp/m3u_test`
   Tests are a single `main()` with `assert`s, so there is no per-test runner. Add cases to `tests/m3u_test.m`.
 - Build the package: `make package` (needs `$THEOS`, `ldid`, `dpkg`; output in `packages/`). The `internal-stage` rule in the Makefile calls `xcrun ibtool` to compile `LaunchScreen.storyboard`, so the build only works on macOS.
-- CI (`.github/workflows/build.yml`, on push to `main`) runs the tests, builds the `.deb`, generates a Sileo/Zebra apt repo (`Packages`, `Release`) and deploys it to GitHub Pages.
+- CI (`.github/workflows/build.yml`, on push to `main`) runs the tests, builds two `.deb` (rootful `iphoneos-arm` for iOS 12, then rootless `iphoneos-arm64` with `THEOS_PACKAGE_SCHEME=rootless` after rewriting the `Architecture` of `control` in the CI workspace), generates a Sileo/Zebra apt repo (`Packages`, `Release`) and deploys it to GitHub Pages.
 - Bump the version in `control` for releases, and the same number in `Resources/Info.plist` (`CFBundleShortVersionString`). All Objective-C sources live in `src/`; new ones must be added to `iptv-in-jail_FILES` in the `Makefile`. Only `src/M3U.m` and `src/History.m` are covered by tests.
 
 ## Architecture
