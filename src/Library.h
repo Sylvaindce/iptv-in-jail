@@ -28,6 +28,12 @@ NSString *CachedEPG(NSString *epgID);
 // Réglage « Programme en cours » (activé par défaut) : désactivé, Direct n'envoie plus aucune requête de guide.
 BOOL EPGEnabled(void);
 void SetEPGEnabled(BOOL on);
+// Clé API TMDB saisie dans Paramètres (vide : aucune requête vers TMDB). Stockée en clair dans NSUserDefaults, comme les mots de passe Xtream.
+NSString *TMDBKey(void);
+void SetTMDBKey(NSString *key);
+// Interrupteur de Paramètres (activé par défaut) : désactivé, aucune requête vers TMDB même si une clé est saisie.
+BOOL TMDBEnabled(void);
+void SetTMDBEnabled(BOOL on);
 // `done` reçoit le texte (@"" si rien). Au plus 3 requêtes à la fois, la plus récente d'abord.
 void LoadEPG(NSString *epgID, void (^done)(NSString *text));
 // Abandonne la demande si elle n'est pas encore partie (cellule sortie de l'écran).

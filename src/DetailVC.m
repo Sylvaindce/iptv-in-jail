@@ -70,13 +70,14 @@ static NSArray<NSArray<Channel *> *> *Seasons(NSArray<Channel *> *eps) {
 
 #pragma mark - En-tête
 
-static const CGFloat kHeaderHeight = 390;
+static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuite par DetailVC (-viewDidLayoutSubviews) selon `fitHeight`
 
 @interface DetailHeader : UIView
 @property (nonatomic, strong) UIImageView *backdrop, *poster;
-@property (nonatomic, strong) UILabel *titleL, *meta, *plot;
-@property (nonatomic, copy) NSString *rating, *genre;
+@property (nonatomic, strong) UILabel *titleL, *meta, *plot, *credits;
+@property (nonatomic, copy) NSString *rating, *genre, *year;
 @property (nonatomic) NSInteger secs;
+@property (nonatomic) CGFloat fitHeight; // hauteur nécessaire, calculée par layoutSubviews
 @property (nonatomic, strong) UISegmentedControl *picker;
 @property (nonatomic, strong) UIButton *play, *restart, *trailer, *critic;
 @end
@@ -104,13 +105,17 @@ static const CGFloat kHeaderHeight = 390;
         _plot.font = [UIFont systemFontOfSize:15];
         _plot.textColor = [UIColor colorWithWhite:0.85 alpha:1];
         _plot.numberOfLines = 6;
+        _credits = [UILabel new];
+        _credits.font = [UIFont systemFontOfSize:13];
+        _credits.textColor = UIColor.lightGrayColor;
+        _credits.numberOfLines = 3;
         _picker = PlayerPicker();
         _play = Pill(@"▶  Lecture", YES);
         _restart = Pill(@"Depuis le début", NO);
         _trailer = Pill(@"Bande-annonce", NO);
         _trailer.hidden = YES; // tant que le panel n'a pas fourni de lien
         _critic = Pill(@"SensCritique", NO);
-        for (UIView *v in @[_backdrop, _poster, _titleL, _meta, _plot, _picker, _play, _restart, _trailer, _critic]) [self addSubview:v];
+        for (UIView *v in @[_backdrop, _poster, _titleL, _meta, _plot, _credits, _picker, _play, _restart, _trailer, _critic]) [self addSubview:v];
     }
     return self;
 }
@@ -127,7 +132,10 @@ static const CGFloat kHeaderHeight = 390;
     y += 28;
     CGFloat ph = [self.plot sizeThatFits:CGSizeMake(tw, CGFLOAT_MAX)].height;
     self.plot.frame = CGRectMake(x, y, tw, ph);
-    y += ph + 12;
+    y += ph + 8;
+    CGFloat ch = self.credits.text.length ? [self.credits sizeThatFits:CGSizeMake(tw, CGFLOAT_MAX)].height : 0;
+    self.credits.frame = CGRectMake(x, y, tw, ch);
+    y += ch + 4;
     self.picker.frame = CGRectMake(x, y, MIN(tw, 300), 30);
     y += 42;
     self.play.frame = CGRectMake(x, y, [self.play intrinsicContentSize].width, 38);
@@ -136,6 +144,7 @@ static const CGFloat kHeaderHeight = 390;
     self.trailer.frame = CGRectMake(x, y, [self.trailer intrinsicContentSize].width, 38);
     CGFloat cx = self.trailer.hidden ? x : CGRectGetMaxX(self.trailer.frame) + 12;
     self.critic.frame = CGRectMake(cx, y, [self.critic intrinsicContentSize].width, 38);
+    self.fitHeight = MAX(24 + 270, CGRectGetMaxY(self.critic.frame)) + 24; // bas de l'affiche ou du dernier bouton
 }
 
 - (void)fill:(Channel *)c {
@@ -157,6 +166,7 @@ static const CGFloat kHeaderHeight = 390;
 // Note, durée, genre et catégorie sur une ligne ; les infos arrivent en deux temps (liste, puis get_vod_info / get_series_info).
 - (void)showMeta:(NSString *)g {
     NSMutableArray *parts = [NSMutableArray array];
+    if (self.year.length) [parts addObject:self.year];
     if (RatingText(self.rating)) [parts addObject:RatingText(self.rating)];
     if (self.secs > 0) [parts addObject:DurationText(self.secs)];
     if (self.genre.length) [parts addObject:self.genre];
@@ -169,7 +179,12 @@ static const CGFloat kHeaderHeight = 390;
     if (info[@"plot"]) self.plot.text = info[@"plot"];
     if (info[@"rating"]) self.rating = info[@"rating"];
     if (info[@"duration"]) self.secs = [info[@"duration"] integerValue];
-    self.genre = info[@"genre"];
+    if (info[@"genre"]) self.genre = info[@"genre"];
+    if (info[@"year"]) self.year = info[@"year"];
+    NSMutableArray *cr = [NSMutableArray array];
+    if (info[@"director"]) [cr addObject:[@"De " stringByAppendingString:info[@"director"]]];
+    if (info[@"cast"]) [cr addObject:[@"Avec " stringByAppendingString:info[@"cast"]]];
+    self.credits.text = [cr componentsJoinedByString:@"\n"];
     [self showMeta:g];
     self.trailer.hidden = !info[@"trailer"];
     NSURL *b = info[@"backdrop"];
@@ -240,6 +255,17 @@ static const CGFloat kHeaderHeight = 390;
     [self fetch];
 }
 
+// L'en-tête est placé à la main : la table ne le remesure pas, il faut lui réassigner un cadre à la bonne hauteur.
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self.head layoutIfNeeded];
+    if (fabs(self.head.fitHeight - self.head.frame.size.height) < 1) return;
+    CGRect f = self.head.frame;
+    f.size.height = self.head.fitHeight;
+    self.head.frame = f;
+    self.tableView.tableHeaderView = self.head;
+}
+
 // Au retour du lecteur : la position de reprise a changé.
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
@@ -285,12 +311,47 @@ static const CGFloat kHeaderHeight = 390;
         NSError *err = e ?: HTTPError(r);
         dispatch_async(dispatch_get_main_queue(), ^{
             self.trailerURL = info[@"trailer"];
-            [self.head apply:info group:self.ch.group];
-            if (!series) return;
-            self.seasons = Seasons(eps);
-            [self setMessage:eps.count ? nil : (err.localizedDescription ?: @"Aucun épisode trouvé pour cette série.")];
-            [self.tableView reloadData];
+            [self.head apply:info group:self.ch.group]; [self.view setNeedsLayout];
+            if (series) {
+                self.seasons = Seasons(eps);
+                [self setMessage:eps.count ? nil : (err.localizedDescription ?: @"Aucun épisode trouvé pour cette série.")];
+                [self.tableView reloadData];
+            }
+            [self loadTMDB:info];
         });
+    }] resume];
+}
+
+// Optionnel (clé TMDB dans Paramètres) : complète ce que le panel ne donne pas, sans rien écraser.
+// shortcut: pas de cache applicatif (seulement NSURLCache) et les erreurs TMDB (clé refusée, id inconnu) sont ignorées, on garde ce que le panel a donné.
+- (void)loadTMDB:(NSDictionary *)info {
+    NSString *key = TMDBKey(), *tmdb = info[@"tmdb"];
+    if (!TMDBEnabled() || !key.length || !tmdb.length) return;
+    if ([self isSeries]) {
+        for (NSArray<Channel *> *season in self.seasons) {
+            NSInteger n = season.firstObject.season;
+            NSURLRequest *r = TMDBRequest([NSString stringWithFormat:@"tv/%@/season/%ld", tmdb, (long)n], key);
+            if (!r) continue;
+            [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *e) {
+                NSDictionary *by = ParseTMDBSeason(d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil);
+                if (!by.count) return;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    ApplyTMDBSeason(season, n, by);
+                    [self.tableView reloadData];
+                });
+            }] resume];
+        }
+        return;
+    }
+    if (info[@"plot"] && info[@"duration"] && info[@"genre"]) return; // rien à compléter
+    NSURLRequest *r = TMDBRequest([@"movie/" stringByAppendingString:tmdb], key);
+    if (!r) return;
+    [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *e) {
+        NSDictionary *t = ParseTMDBInfo(d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil);
+        if (!t.count) return;
+        NSMutableDictionary *merged = [info mutableCopy] ?: [NSMutableDictionary dictionary];
+        for (NSString *k in t) if (!merged[k]) merged[k] = t[k];
+        dispatch_async(dispatch_get_main_queue(), ^{ [self.head apply:merged group:self.ch.group]; [self.view setNeedsLayout]; });
     }] resume];
 }
 
@@ -324,6 +385,8 @@ static const CGFloat kHeaderHeight = 390;
     c.detailTextLabel.numberOfLines = 3;
     NSMutableArray *meta = [NSMutableArray array];
     if (e.duration) [meta addObject:DurationText(e.duration)];
+    if (e.aired) [meta addObject:e.aired];
+    if (RatingText(e.rating)) [meta addObject:RatingText(e.rating)];
     if (p > 0) [meta addObject:[NSString stringWithFormat:@"Reprendre à %@", TimeText(p)]];
     NSString *line = [meta componentsJoinedByString:@" · "];
     c.detailTextLabel.text = e.plot.length ? (line.length ? [line stringByAppendingFormat:@"\n%@", e.plot] : e.plot) : (line.length ? line : nil);

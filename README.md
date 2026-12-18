@@ -47,7 +47,7 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 | **Direct** | Chaînes en liste avec logo, groupées par catégorie. Sous Xtream, le programme en cours s'affiche sous le nom (guide `get_short_epg`, chargé pour les chaînes visibles ; absent si le fournisseur n'en a pas ; désactivable dans Paramètres, « Programme en cours »). |
 | **Films** | Grille d'affiches par catégorie. |
 | **Séries** | Grille d'affiches par catégorie. |
-| **Paramètres** | Gestion des sources et choix du lecteur. |
+| **Paramètres** | Gestion des sources, choix du lecteur, interrupteur du programme en cours, interrupteur et clé TMDB facultatifs. |
 
 **Catalogue**
 - **Recherche** instantanée (insensible à la casse et aux accents, avec anti-rebond).
@@ -59,8 +59,11 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
   unique. Les films ont aussi un filtre par extension de fichier (mp4, mkv…), pratique pour tester un format.
 - **Fusion des versions** : « TF1 SD / HD / FHD » ou « Film (HD) / Film (4K) » forment une seule ligne ou affiche. Un appui long
   (ou un tap, pour un film ou une série) propose le choix de la version.
-- **Fiche film / série** : affiche, synopsis, note, durée, genre, décor, boutons *Lecture* et *Depuis le début*. Pour une série, les épisodes
-  sont regroupés par saison, avec vignette, durée et synopsis quand le panel les fournit.
+- **Fiche film / série** : affiche, synopsis, année, note, durée, genre, réalisateur et distribution (si le panel les donne), décor, boutons *Lecture* et *Depuis le début*. Pour une série, les épisodes
+  sont regroupés par saison, avec vignette, durée, date de diffusion, note et synopsis quand le panel les fournit (le nom de la série et la
+  qualité répétés devant chaque titre sont retirés). Avec une clé API **TMDB** saisie dans Paramètres (facultative, gratuite sur themoviedb.org),
+  les synopsis, vignettes et durées manquants des épisodes, et le synopsis, la durée et le genre manquants d'un film, sont complétés depuis TMDB
+  (sans jamais écraser ce que le panel donne). L'interrupteur « Compléter via TMDB » de Paramètres coupe tout appel vers TMDB, clé conservée. Un jeton v4 (long) est accepté comme une clé v3.
 
 **Lecture**
 - Lecteur intégré (`AVPlayerViewController`) avec Picture-in-Picture, ou **VLC** si l'application est installée.
@@ -182,7 +185,7 @@ Les sources Objective-C sont dans `src/` ; tout nouveau fichier doit être ajout
 
 ## Appels réseau
 
-L'app ne contacte que le serveur de la source, les serveurs d'images, et ouvre quelques liens hors de l'app. Pas de télémétrie, pas de service tiers (ni IMDb ni TMDB).
+L'app ne contacte que le serveur de la source, les serveurs d'images, et ouvre quelques liens hors de l'app. Pas de télémétrie. Un seul service tiers, **facultatif et désactivé par défaut** : TMDB, seulement si vous saisissez une clé dans Paramètres et que l'interrupteur « Compléter via TMDB » est activé (voir plus bas).
 
 **Serveur IPTV de la source** (`player_api.php`, User-Agent VLC) :
 
@@ -195,6 +198,10 @@ L'app ne contacte que le serveur de la source, les serveurs d'images, et ouvre q
 | `get_series_info&series_id=N` | Fiche d'une série (épisodes, synopsis) |
 | `get_short_epg&stream_id=N&limit=4` | Direct : programme en cours des chaînes visibles (3 requêtes en parallèle au plus, cache 5 min, désactivable dans Paramètres) |
 | URL de la liste M3U | Source de type M3U (Direct seulement) |
+
+**TMDB** (`api.themoviedb.org`, seulement si une clé est saisie et l'interrupteur activé dans Paramètres) : `tv/<id>/season/<n>` à l'ouverture d'une série (un appel par saison) et
+`movie/<id>` à l'ouverture d'un film auquel il manque le synopsis, la durée ou le genre. L'identifiant TMDB vient du panel (`info.tmdb` / `tmdb_id`) ;
+TMDB reçoit cet identifiant, la clé et l'adresse IP de l'appareil, jamais les identifiants du fournisseur. Les vignettes complétées viennent de `image.tmdb.org`.
 
 Les listes (flux et catégories) partent en parallèle et sont gardées 6 h sur disque ; tirer pour rafraîchir ignore ce cache.
 

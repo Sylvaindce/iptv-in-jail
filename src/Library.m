@@ -81,6 +81,10 @@ static void EPGSetup(void) {
 
 BOOL EPGEnabled(void) { return ![NSUserDefaults.standardUserDefaults boolForKey:@"epgOff"]; }
 void SetEPGEnabled(BOOL on) { [NSUserDefaults.standardUserDefaults setBool:!on forKey:@"epgOff"]; }
+BOOL TMDBEnabled(void) { return ![NSUserDefaults.standardUserDefaults boolForKey:@"tmdbOff"]; }
+void SetTMDBEnabled(BOOL on) { [NSUserDefaults.standardUserDefaults setBool:!on forKey:@"tmdbOff"]; }
+NSString *TMDBKey(void) { return [NSUserDefaults.standardUserDefaults stringForKey:@"tmdbKey"] ?: @""; }
+void SetTMDBKey(NSString *key) { [NSUserDefaults.standardUserDefaults setObject:[key stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] forKey:@"tmdbKey"]; }
 
 NSString *CachedEPG(NSString *eid) {
     EPGSetup();

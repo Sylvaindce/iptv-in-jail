@@ -81,6 +81,9 @@ int main(void) {
         assert(ParseXtreamInfo(@{@"info": @{@"youtube_trailer": @"pas un id !"}})[@"trailer"] == nil);
         assert([SearchTitle(@"FR - Le Film (2020) [4K]") isEqualToString:@"Le Film"] && [SearchTitle(@"Alien") isEqualToString:@"Alien"]);
         assert([SearchTitle(@"[4K]") isEqualToString:@"[4K]"]); // que des tags : jamais de recherche vide
+        NSDictionary *cr = ParseXtreamInfo(@{@"info": @{@"releasedate": @"2026-12-03", @"director": @" John T. ", @"actors": @"A, B,, C, D, E, F"}});
+        assert([cr[@"year"] isEqualToString:@"2026"] && [cr[@"director"] isEqualToString:@"John T."] && [cr[@"cast"] isEqualToString:@"A, B, C, D, E"]);
+        assert([ParseXtreamInfo(@{@"info": @{@"releaseDate": @"1999"}})[@"year"] isEqualToString:@"1999"] && ParseXtreamInfo(@{@"info": @{@"releasedate": @"0000-00-00", @"cast": @"", @"director": @""}}).count == 0);
         assert(ParseXtreamInfo(@"x") == nil && ParseXtreamInfo(@{@"info": @{}}).count == 0);
         assert([ParseM3U(@"#EXTINF:-1 tvg-logo=\"http://i/l.png\",A\nhttp://h/a\n")[0].image.absoluteString isEqualToString:@"http://i/l.png"]);
 
@@ -107,6 +110,25 @@ int main(void) {
         assert([ep[0].image.absoluteString isEqualToString:@"http://i/1.jpg"] && [ep[0].plot isEqualToString:@"Début"] && ep[0].duration == 2700);
         assert(ep[1].duration == 3930 && !ep[1].image && !ep[1].plot);
         assert(ep[2].duration == 0 && !ep[2].image);
+        // Titre du panel nettoyé, date, note, numéros ; TMDB complète sans écraser
+        NSArray<Channel *> *ep2 = ParseXtreamEpisodes(@{@"episodes": @{@"1": @[
+            @{@"id": @"1", @"season": @1, @"episode_num": @1, @"title": @"D'argent et de sang (FR) FHD - S01E01 - Fitoussi", @"info": @{@"air_date": @"2023-10-16", @"rating": @8, @"duration_secs": @3064}},
+            @{@"id": @"2", @"season": @1, @"episode_num": @2, @"title": @"Sans motif", @"info": @[]}]}}, @"h", @"u", @"p");
+        assert([ep2[0].name isEqualToString:@"1. Fitoussi"] && [ep2[1].name isEqualToString:@"2. Sans motif"]);
+        assert([ep2[0].aired isEqualToString:@"16/10/2023"] && [ep2[0].rating isEqualToString:@"8"] && ep2[0].season == 1 && ep2[0].episode == 1 && ep2[1].aired == nil);
+        NSDictionary *ts = ParseTMDBSeason(@{@"episodes": @[@{@"episode_number": @1, @"overview": @"Synopsis TMDB", @"still_path": @"/a.jpg", @"runtime": @50},
+                                                            @{@"episode_number": @2, @"overview": @" ", @"still_path": [NSNull null], @"runtime": @0}]});
+        assert(ts.count == 1 && [ts[@1][@"plot"] isEqualToString:@"Synopsis TMDB"] && [[ts[@1][@"image"] absoluteString] isEqualToString:@"https://image.tmdb.org/t/p/w300/a.jpg"] && [ts[@1][@"duration"] integerValue] == 3000);
+        ApplyTMDBSeason(ep2, 1, ts);
+        assert([ep2[0].plot isEqualToString:@"Synopsis TMDB"] && ep2[0].duration == 3064 && ep2[0].image != nil); // la durée du panel est gardée
+        assert(ep2[1].plot == nil && ep2[1].image == nil);
+        assert(ParseTMDBSeason(@{@"status_code": @7, @"status_message": @"Invalid API key"}).count == 0 && ParseTMDBSeason(nil).count == 0);
+        NSDictionary *ti = ParseTMDBInfo(@{@"overview": @"Résumé", @"runtime": @120, @"genres": @[@{@"id": @1, @"name": @"Drame"}, @{@"id": @2, @"name": @"Crime"}]});
+        assert([ti[@"plot"] isEqualToString:@"Résumé"] && [ti[@"duration"] integerValue] == 7200 && [ti[@"genre"] isEqualToString:@"Drame, Crime"] && ParseTMDBInfo(@{@"overview": @""}).count == 0);
+        assert([[TMDBRequest(@"movie/603", @"abc123").URL absoluteString] isEqualToString:@"https://api.themoviedb.org/3/movie/603?language=fr-FR&api_key=abc123"] && TMDBRequest(@"movie/603", @"") == nil);
+        NSURLRequest *r4 = TMDBRequest(@"tv/1", [@"" stringByPaddingToLength:60 withString:@"x" startingAtIndex:0]);
+        assert([r4.URL.absoluteString rangeOfString:@"api_key"].location == NSNotFound && [[r4 valueForHTTPHeaderField:@"Authorization"] hasPrefix:@"Bearer x"]);
+        assert([ParseXtreamInfo(@{@"info": @{@"tmdb": @"203819"}})[@"tmdb"] isEqualToString:@"203819"] && [ParseXtreamInfo(@{@"info": @{@"tmdb": @"", @"tmdb_id": @603}})[@"tmdb"] isEqualToString:@"603"] && ParseXtreamInfo(@{@"info": @{@"tmdb": @"0"}})[@"tmdb"] == nil);
         // Forme "tableau de tableaux" et réponse sans épisodes
         assert(ParseXtreamEpisodes(@{@"episodes": @[@[info[@"episodes"][@"1"][1]]]}, @"h", @"u", @"p").count == 1);
         assert(ParseXtreamEpisodes(@{@"info": @{}}, @"h", @"u", @"p").count == 0);

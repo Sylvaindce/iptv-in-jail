@@ -89,7 +89,7 @@ static UIImage *GitHubMark(void) {
 
 // Réglage du lecteur sous la liste des sources.
 - (void)addPlayerFooter {
-    UIView *f = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 208)];
+    UIView *f = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 312)];
     UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 16, 300, 22)];
     l.text = @"Lecteur de lecture";
     l.textColor = UIColor.lightGrayColor;
@@ -107,7 +107,36 @@ static UIImage *GitHubMark(void) {
     [es addTarget:self action:@selector(epgChanged:) forControlEvents:UIControlEventValueChanged];
     [f addSubview:el];
     [f addSubview:es];
-    g.frame = CGRectMake(16, 152, 320, 40);
+    UILabel *tl = [[UILabel alloc] initWithFrame:CGRectMake(16, 144, 260, 31)];
+    tl.text = @"Compléter via TMDB";
+    tl.textColor = UIColor.lightGrayColor;
+    UISwitch *ts = [UISwitch new];
+    ts.frame = CGRectMake(285, 144, 51, 31);
+    ts.on = TMDBEnabled();
+    [ts addTarget:self action:@selector(tmdbSwitched:) forControlEvents:UIControlEventValueChanged];
+    [f addSubview:tl];
+    [f addSubview:ts];
+    UITextField *tk = [[UITextField alloc] initWithFrame:CGRectMake(16, 192, 320, 36)];
+    tk.placeholder = @"Clé API TMDB (facultatif)";
+    tk.text = TMDBKey();
+    tk.textColor = UIColor.whiteColor;
+    tk.attributedPlaceholder = [[NSAttributedString alloc] initWithString:tk.placeholder attributes:@{NSForegroundColorAttributeName: UIColor.grayColor}];
+    tk.backgroundColor = [UIColor colorWithWhite:0.15 alpha:1];
+    tk.borderStyle = UITextBorderStyleRoundedRect;
+    tk.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    tk.autocorrectionType = UITextAutocorrectionTypeNo;
+    tk.clearButtonMode = UITextFieldViewModeWhileEditing;
+    tk.returnKeyType = UIReturnKeyDone;
+    [tk addTarget:self action:@selector(tmdbChanged:) forControlEvents:UIControlEventEditingDidEnd];
+    [tk addTarget:tk action:@selector(resignFirstResponder) forControlEvents:UIControlEventEditingDidEndOnExit];
+    [f addSubview:tk];
+    UILabel *th = [[UILabel alloc] initWithFrame:CGRectMake(16, 232, 320, 32)];
+    th.text = @"Synopsis, vignettes et durées manquants des fiches (themoviedb.org)";
+    th.font = [UIFont systemFontOfSize:12];
+    th.numberOfLines = 2;
+    th.textColor = UIColor.grayColor;
+    [f addSubview:th];
+    g.frame = CGRectMake(16, 268, 320, 40);
     g.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
     [g setImage:[GitHubMark() imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal] forState:UIControlStateNormal];
     [g setTitle:@"  Sylvaindce/iptv-in-jail" forState:UIControlStateNormal];
@@ -115,6 +144,10 @@ static UIImage *GitHubMark(void) {
     [f addSubview:g];
     self.tableView.tableFooterView = f;
 }
+
+- (void)tmdbSwitched:(UISwitch *)s { SetTMDBEnabled(s.on); } // pris en compte à la prochaine ouverture d'une fiche
+
+- (void)tmdbChanged:(UITextField *)f { SetTMDBKey(f.text); }
 
 - (void)epgChanged:(UISwitch *)s { SetEPGEnabled(s.on); } // Direct recharge ses cellules visibles à sa prochaine apparition
 

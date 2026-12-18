@@ -15,6 +15,8 @@
 @property (nonatomic, copy) NSString *vodID;    // film Xtream : stream_id, sert à get_vod_info
 @property (nonatomic, copy) NSString *key;     // nom sans casse ni accents, pour la recherche (rempli par Library)
 @property (nonatomic) NSInteger duration;       // épisode : durée en secondes, 0 si inconnue
+@property (nonatomic) NSInteger season, episode; // épisode : saison et numéro (0 si inconnus)
+@property (nonatomic, copy) NSString *aired;    // épisode : date de diffusion "16/10/2023", nil si inconnue
 @property (nonatomic) NSInteger added;          // film / série Xtream : date d'ajout (timestamp), 0 si inconnue
 @end
 
@@ -48,7 +50,17 @@ NSArray<Channel *> *ParseXtream(NSString *kind, id streams, id cats, NSString *s
 // `info` : JSON de get_series_info. Épisodes triés par saison puis numéro.
 NSArray<Channel *> *ParseXtreamEpisodes(id info, NSString *server, NSString *user, NSString *pass);
 
-// `json` : réponse de get_vod_info ou get_series_info. Retourne @{plot, rating, backdrop (NSURL), trailer (NSURL), duration (NSNumber, secondes), genre} (clés absentes si vides),
+// TMDB (facultatif, clé de l'utilisateur) : complète les synopsis, vignettes et durées que le panel ne donne pas.
+// `path` : "tv/203819/season/1" ou "movie/603". Clé v3 (32 caractères, `api_key=`) ou jeton v4 (plus long, en-tête Bearer). nil si la clé est vide.
+NSURLRequest *TMDBRequest(NSString *path, NSString *key);
+// Réponse de tv/{id}/season/{n} : numéro d'épisode (NSNumber) -> @{plot, image (NSURL), duration (secondes)} (clés absentes si vides).
+NSDictionary<NSNumber *, NSDictionary *> *ParseTMDBSeason(id json);
+// Réponse de movie/{id} : @{plot, genre, duration} (clés absentes si vides), mêmes clés que ParseXtreamInfo.
+NSDictionary *ParseTMDBInfo(id json);
+// Complète les épisodes de la saison `season` avec ParseTMDBSeason, sans écraser ce que le panel a donné.
+void ApplyTMDBSeason(NSArray<Channel *> *eps, NSInteger season, NSDictionary<NSNumber *, NSDictionary *> *byEpisode);
+
+// `json` : réponse de get_vod_info ou get_series_info. Retourne @{plot, rating, backdrop (NSURL), trailer (NSURL), duration (NSNumber, secondes), genre, tmdb (identifiant, chaîne)} (clés absentes si vides),
 // ou nil si la réponse n'a pas de bloc "info".
 NSDictionary *ParseXtreamInfo(id json);
 // Clé "trailer" (NSURL YouTube) en plus si le panel en fournit un. SearchTitle : "FR - Titre (2020) [4K]" -> "Titre".
