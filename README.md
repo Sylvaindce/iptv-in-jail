@@ -1,2 +1,220 @@
 # iptv-in-jail
-IPTV Client App for Jailbroken iOS Device (iOS 12 compatible) 
+
+Client IPTV pour iPad jailbreakés sous **iOS 12** (arm64), avec une interface sombre façon Netflix :
+accueil avec bannière et rangées, chaînes en direct, films, séries, reprise de lecture.
+
+Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) et distribuée en paquet `.deb`
+(`com.local.iptv-in-jail`) via un dépôt Sileo / Zebra.
+
+> L'application ne fournit **aucun contenu**. Elle lit les playlists et comptes que vous possédez déjà.
+
+---
+
+## Sommaire
+
+- [Fonctionnalités](#fonctionnalités)
+- [Appareils compatibles](#appareils-compatibles)
+- [Installation](#installation)
+- [Configurer une source](#configurer-une-source)
+- [Utilisation](#utilisation)
+- [Lecteurs : intégré ou VLC](#lecteurs--intégré-ou-vlc)
+- [Dépannage](#dépannage)
+- [Compiler soi-même](#compiler-soi-même)
+- [Architecture](#architecture)
+- [Tests et CI](#tests-et-ci)
+- [Limites connues](#limites-connues)
+
+---
+
+## Fonctionnalités
+
+**Sources**
+- Plusieurs sources enregistrées, une seule active à la fois : playlist **M3U** (URL) ou compte **Xtream Codes**.
+- Saisie souple pour Xtream : on peut coller une URL `get.php?username=…&password=…` ou `player_api.php`, le serveur et les
+  identifiants en sont extraits.
+
+**Écrans** (barre d'onglets)
+
+| Onglet | Contenu |
+|--------|---------|
+| **Accueil** | Bannière mise en avant, rangée « Reprendre la lecture », films et séries ajoutés récemment, puis une rangée par catégorie. Tirer pour rafraîchir. |
+| **Direct** | Chaînes en liste avec logo, groupées par catégorie. |
+| **Films** | Grille d'affiches par catégorie. |
+| **Séries** | Grille d'affiches par catégorie. |
+| **Réglages** | Gestion des sources et choix du lecteur. |
+
+**Catalogue**
+- **Recherche** instantanée (insensible à la casse et aux accents, avec anti-rebond).
+- **Catégories repliables** : toucher un en-tête les réduit ; le bouton « Tout réduire / Tout déplier » permet de sauter d'une
+  catégorie à l'autre.
+- **Fusion des versions** : « TF1 SD / HD / FHD » ou « Film (HD) / Film (4K) » forment une seule ligne ou affiche. Un appui long
+  (ou un tap, pour un film ou une série) propose le choix de la version.
+- **Fiche film / série** : affiche, synopsis, note, décor, boutons *Lecture* et *Depuis le début*. Pour une série, les épisodes
+  sont regroupés par saison.
+
+**Lecture**
+- Lecteur intégré (`AVPlayerViewController`) avec Picture-in-Picture, ou **VLC** si l'application est installée.
+- **Reprise** : la position est enregistrée toutes les 10 secondes (20 titres gardés). Le bouton devient « Reprendre à mm:ss ».
+- Le son reste actif même avec le commutateur silencieux.
+- Si le lecteur intégré échoue, une alerte détaille l'erreur (code, réponse HTTP, adresse sans identifiants) et propose VLC.
+
+**Pensé pour un petit iPad** (mini 2 / 3, 1 Go de RAM)
+- Affiches décodées à la taille d'affichage (ImageIO), cache mémoire de 40 Mo et cache disque de 200 Mo.
+- Coins arrondis dessinés dans l'image plutôt qu'en `cornerRadius` + découpe sur chaque cellule.
+- Réponse Xtream lue **objet par objet** plutôt que décodée en entier.
+- Recherche sur un nom pré-calculé, taille de cellule fixe, catalogue de l'accueil calculé en tâche de fond.
+
+---
+
+## Appareils compatibles
+
+- iPad sous **iOS 12**, architecture **arm64** : iPad mini 2 et suivants, iPad Air et suivants, iPad 5 et suivants.
+- Appareil **jailbreaké** (installation via Sileo ou Zebra).
+- Les iPad 2 / 3 / 4 (32 bits, iOS ≤ 10) ne sont **pas** pris en charge.
+
+---
+
+## Installation
+
+1. Dans Sileo (ou Zebra), ajouter la source :
+
+   ```
+   https://sylvaindce.github.io/iptv-in-jail/
+   ```
+
+2. Installer le paquet **iptv-in-jail**.
+3. Si l'icône n'apparaît pas, lancer `uicache` ou redémarrer le SpringBoard (le script `postinst` le fait normalement).
+
+Le dépôt est regénéré et publié sur GitHub Pages à chaque push sur `main`. Pour recevoir une mise à jour, la version de
+`control` doit avoir été incrémentée.
+
+---
+
+## Configurer une source
+
+Au premier lancement, l'application s'ouvre sur **Réglages**.
+
+**Compte Xtream Codes** (recommandé : donne accès aux films, séries, affiches et synopsis)
+- Serveur : `http://hote:port` (ou une URL `get.php` collée en entier).
+- Identifiant et mot de passe.
+
+**Playlist M3U**
+- URL de la playlist (`http://…/liste.m3u`).
+- Seul l'onglet **Direct** est alimenté : une M3U ne distingue pas films et séries.
+
+Plusieurs sources peuvent coexister ; en changer recharge tous les onglets.
+
+---
+
+## Utilisation
+
+- **Lire** : toucher une chaîne, ou ouvrir la fiche d'un film / d'une série puis *Lecture*.
+- **Choisir la qualité** : appui long sur une chaîne regroupée.
+- **Chercher** : tirer la liste vers le bas pour faire apparaître la barre de recherche.
+- **Rafraîchir** : tirer vers le bas (vide le cache de la source et recharge).
+- **Reprendre** : depuis la rangée de l'accueil ou le bouton de la fiche.
+
+---
+
+## Lecteurs : intégré ou VLC
+
+Le choix se fait dans **Réglages** (pied de page) et sur chaque fiche.
+
+| | Intégré | VLC |
+|---|---|---|
+| Formats | mp4, m4v, mov, HLS | pratiquement tous (mkv, avi, HEVC, AC3…) |
+| Picture-in-Picture | oui | selon VLC |
+| Reprise de lecture | oui | non suivie |
+
+AVPlayer ne lit pas mkv ni avi : pour ces films, l'application demande au panel sa sortie HLS (`.m3u8`). Ce n'est pas
+proposé par tous les fournisseurs. Dans ce cas, utilisez VLC.
+
+VLC est lancé par `vlc-x-callback://` (déclaré dans `LSApplicationQueriesSchemes`). S'il n'est pas installé, le choix est
+désactivé (« VLC (absent) »).
+
+---
+
+## Dépannage
+
+| Symptôme | Piste |
+|----------|-------|
+| « Le serveur a répondu HTTP 403/404 » | Adresse ou identifiants incorrects, abonnement expiré, ou fournisseur qui bloque l'application. |
+| Films / séries vides | Source M3U (seul Direct est géré), ou compte Xtream sans VOD. |
+| Écran noir puis alerte « Lecture impossible » | Lire le code et l'extension de l'adresse : `.m3u8` sur un film signale un format non servi en HLS, un 403 un accès refusé. Essayer VLC. |
+| Posters qui ne s'affichent pas | Réseau, ou hébergeur d'images qui refuse l'application ; ils se chargent à la volée. |
+| Source introuvable dans Sileo | Le déploiement GitHub Pages n'a pas abouti : vérifier l'onglet *Actions* du dépôt. |
+
+Le User-Agent envoyé est celui de VLC : de nombreux fournisseurs refusent celui d'iOS.
+
+---
+
+## Compiler soi-même
+
+Prérequis : **macOS**, [Theos](https://theos.dev) (`$THEOS` défini), `ldid`, `dpkg`, les outils Xcode (`xcrun ibtool` compile
+l'écran de lancement, c'est ce qui interdit le build sous Linux).
+
+```sh
+make package          # produit packages/com.local.iptv-in-jail_<version>_iphoneos-arm.deb
+```
+
+Puis installer le `.deb` sur l'appareil (`dpkg -i`, Filza, ou le dépôt apt).
+
+Les sources Objective-C sont dans `src/` ; tout nouveau fichier doit être ajouté à `iptv-in-jail_FILES` dans le `Makefile`.
+
+---
+
+## Architecture
+
+```
+src/
+  main.m        AppDelegate, barre d'onglets, session audio
+  M3U.{h,m}     Foundation pur : modèle Channel, parseur M3U, API Xtream, regroupement par qualité
+  Library.{h,m} Données partagées : chargement et cache par type, session HTTP, notification de reset
+  SourcesVC     Sources (NSUserDefaults) et écran Réglages
+  HomeVC        Accueil : bannière et rangées horizontales
+  ChannelsVC    Direct / Films / Séries : grille ou liste, recherche, catégories repliables
+  DetailVC      Fiche film / série, épisodes par saison, point d'entrée OpenChannel()
+  Player        Lecteur intégré, VLC, historique de reprise
+  UI            Couleurs, icônes d'onglets, chargement et cache d'images, cellules
+Resources/Info.plist, LaunchScreen.storyboard, layout/DEBIAN/postinst, control, Makefile
+tests/m3u_test.m
+```
+
+Points clés :
+
+- `M3U.m` n'importe pas UIKit : tout le parsing y vit pour être testable sur l'hôte.
+- `Library` fusionne les demandes simultanées d'un même type et ignore les réponses obsolètes après un changement de source
+  (compteur de génération). Un `-reset` notifie les écrans, qui se rechargent à leur prochaine apparition.
+- `OpenChannel()` est l'unique entrée de tout tap : film ou série → fiche, sinon lecture directe.
+- Les icônes d'onglets sont dessinées en code (pas d'assets, pas de SF Symbols avant iOS 13).
+
+Le détail des conventions (commentaires et textes d'interface en français) est dans [`CLAUDE.md`](CLAUDE.md).
+
+---
+
+## Tests et CI
+
+Seul le parseur (`M3U.m`) est testé, sur l'hôte (macOS, Foundation) :
+
+```sh
+clang -fobjc-arc -framework Foundation tests/m3u_test.m src/M3U.m -o /tmp/m3u_test && /tmp/m3u_test
+```
+
+Le fichier est un unique `main()` avec des `assert` : ajouter des cas dans `tests/m3u_test.m`.
+
+La CI (`.github/workflows/build.yml`, à chaque push sur `main`) :
+1. exécute ces tests ;
+2. compile le `.deb` avec Theos ;
+3. génère le dépôt apt (`Packages`, `Release`) ;
+4. le déploie sur GitHub Pages.
+
+---
+
+## Limites connues
+
+- Les mots de passe Xtream sont stockés **en clair** dans `NSUserDefaults` (à remplacer par le Keychain si l'appareil est partagé).
+- Les interfaces (écrans, lecteur, cache d'images) ne sont pas testées automatiquement : seul le parseur l'est.
+- Le lecteur intégré ne suit pas les films en `mkv` / `avi` si le fournisseur ne sert pas de HLS.
+- La lecture via VLC n'alimente pas l'historique de reprise.
+- Le regroupement par qualité reconnaît les tags ASCII courants (SD, HD, FHD, UHD, 4K, 720p, 1080p…).
+- Pas de guide des programmes (EPG), pas d'enregistrement, pas de téléchargement hors ligne.

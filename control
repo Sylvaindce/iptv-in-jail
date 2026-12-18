@@ -2,7 +2,7 @@ Package: com.local.iptv-in-jail
 Name: iptv-in-jail
 Version: 0.4.0
 Architecture: iphoneos-arm
-Description: Lecteur IPTV (playlists M3U) pour iPad sous iOS 12
+Description: Client IPTV (M3U et Xtream Codes) : direct, films, séries, reprise de lecture, pour iPad sous iOS 12
 Maintainer: iptv-in-jail
 Author: iptv-in-jail
 Section: Multimedia
