@@ -193,6 +193,14 @@ NSDictionary *ParseXtreamEPG(id json, NSTimeInterval now) {
     return nil;
 }
 
+// Durée d'un épisode ou d'un film : `duration_secs`, sinon "HH:MM:SS" ou "MM:SS" dans `duration`.
+static NSInteger EpisodeSeconds(NSDictionary *info) {
+    NSInteger n = Str(info[@"duration_secs"]).integerValue;
+    if (n > 0) return n;
+    for (NSString *p in [Str(info[@"duration"]) componentsSeparatedByString:@":"]) n = n * 60 + p.integerValue;
+    return n;
+}
+
 NSDictionary *ParseXtreamInfo(id json) {
     id i = [json isKindOfClass:NSDictionary.class] ? json[@"info"] : nil;
     if (![i isKindOfClass:NSDictionary.class]) return nil;
@@ -204,6 +212,8 @@ NSDictionary *ParseXtreamInfo(id json) {
     if (plot.length) o[@"plot"] = plot;
     if (rating.length) o[@"rating"] = rating;
     if (b) o[@"backdrop"] = b;
+    NSInteger secs = EpisodeSeconds(i);
+    if (secs > 0) o[@"duration"] = @(secs);
     NSString *t = Str(i[@"youtube_trailer"]) ?: Str(i[@"trailer"]); // identifiant de vidéo, ou lien complet selon le panel
     if ([t hasPrefix:@"http"]) o[@"trailer"] = [NSURL URLWithString:t];
     else if (t.length && [t rangeOfString:@"^[A-Za-z0-9_-]{6,20}$" options:NSRegularExpressionSearch].location != NSNotFound) // t.length : sur nil, rangeOfString: renvoie {0,0}, pas NSNotFound
@@ -252,6 +262,10 @@ NSArray<Channel *> *ParseXtreamEpisodes(id info, NSString *server, NSString *use
         ch.name = title.length ? (num.length ? [NSString stringWithFormat:@"%@. %@", num, title] : title)
                                : [NSString stringWithFormat:@"Épisode %@", num];
         ch.group = [NSString stringWithFormat:@"Saison %@", Str(e[@"season"]) ?: @"1"];
+        NSDictionary *inf = [e[@"info"] isKindOfClass:NSDictionary.class] ? e[@"info"] : nil; // [] chez certains panels quand il est vide
+        ch.image = ImageURL(inf[@"movie_image"]);
+        ch.plot = Str(inf[@"plot"]);
+        ch.duration = EpisodeSeconds(inf);
         ch.url = MediaURL(base, prefix, @"series", user, pass, [NSString stringWithFormat:@"%@.%@", Enc(eid), VODExt(Str(e[@"container_extension"]))]);
         [out addObject:ch];
     }

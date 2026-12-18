@@ -1,6 +1,6 @@
 Package: com.sylvaindce.iptv-in-jail
 Name: iptv-in-jail
-Version: 0.4.22
+Version: 0.4.24
 Architecture: iphoneos-arm
 Description: Client IPTV (M3U et Xtream Codes) : direct, films, séries, reprise de lecture, pour iPad sous iOS 12
 Maintainer: iptv-in-jail

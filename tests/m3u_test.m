@@ -73,6 +73,8 @@ int main(void) {
         assert([fs[0].image.absoluteString isEqualToString:@"http://i/c.jpg"] && [fs[0].plot isEqualToString:@"Synopsis"] && fs[0].vodID == nil);
         NSDictionary *vi = ParseXtreamInfo(@{@"info": @{@"plot": @"P", @"rating": @8, @"backdrop_path": @[@"http://i/b.jpg"]}});
         assert([vi[@"plot"] isEqualToString:@"P"] && [vi[@"rating"] isEqualToString:@"8"] && [[vi[@"backdrop"] absoluteString] isEqualToString:@"http://i/b.jpg"]);
+        assert([ParseXtreamInfo(@{@"info": @{@"duration_secs": @5400}})[@"duration"] integerValue] == 5400);
+        assert([ParseXtreamInfo(@{@"info": @{@"duration": @"01:30:00"}})[@"duration"] integerValue] == 5400 && ParseXtreamInfo(@{@"info": @{@"duration": @""}})[@"duration"] == nil);
         assert([[ParseXtreamInfo(@{@"info": @{@"youtube_trailer": @"dQw4w9WgXcQ"}})[@"trailer"] absoluteString] isEqualToString:@"https://www.youtube.com/watch?v=dQw4w9WgXcQ"]);
         assert([[ParseXtreamInfo(@{@"info": @{@"youtube_trailer": @"https://youtu.be/x"}})[@"trailer"] absoluteString] isEqualToString:@"https://youtu.be/x"]);
         assert(ParseXtreamInfo(@{@"info": @{@"youtube_trailer": @"pas un id !"}})[@"trailer"] == nil);
@@ -91,14 +93,19 @@ int main(void) {
         // Épisodes : dict par saison, tri saison puis numéro
         NSDictionary *info = @{@"episodes": @{
             @"2": @[@{@"id": @"21", @"season": @2, @"episode_num": @1, @"title": @"Retour", @"container_extension": @"mp4"}],
-            @"1": @[@{@"id": @"12", @"season": @1, @"episode_num": @2, @"title": @"Deux", @"container_extension": @"mkv"},
-                    @{@"id": @"11", @"season": @1, @"episode_num": @1, @"title": @"Un", @"container_extension": @"mp4"}]}};
+            @"1": @[@{@"id": @"12", @"season": @1, @"episode_num": @2, @"title": @"Deux", @"container_extension": @"mkv", @"info": @{@"duration": @"01:05:30"}},
+                    @{@"id": @"11", @"season": @1, @"episode_num": @1, @"title": @"Un", @"container_extension": @"mp4",
+                        @"info": @{@"movie_image": @"http://i/1.jpg", @"plot": @"Début", @"duration_secs": @2700, @"duration": @"00:45:00"}}]}};
         NSArray<Channel *> *ep = ParseXtreamEpisodes(info, @"h", @"u", @"p");
         assert(ep.count == 3);
         assert([ep[0].name isEqualToString:@"1. Un"] && [ep[0].group isEqualToString:@"Saison 1"]);
         assert([ep[0].url.absoluteString isEqualToString:@"http://h/series/u/p/11.mp4"]);
         assert([ep[1].url.absoluteString isEqualToString:@"http://h/series/u/p/12.mkv"]);
         assert([ep[2].group isEqualToString:@"Saison 2"]);
+        // Détails d'épisode : vignette, synopsis, durée (secondes ou "HH:MM:SS"), `info` absent ou vide
+        assert([ep[0].image.absoluteString isEqualToString:@"http://i/1.jpg"] && [ep[0].plot isEqualToString:@"Début"] && ep[0].duration == 2700);
+        assert(ep[1].duration == 3930 && !ep[1].image && !ep[1].plot);
+        assert(ep[2].duration == 0 && !ep[2].image);
         // Forme "tableau de tableaux" et réponse sans épisodes
         assert(ParseXtreamEpisodes(@{@"episodes": @[@[info[@"episodes"][@"1"][1]]]}, @"h", @"u", @"p").count == 1);
         assert(ParseXtreamEpisodes(@{@"info": @{}}, @"h", @"u", @"p").count == 0);

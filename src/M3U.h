@@ -14,6 +14,7 @@
 @property (nonatomic, copy) NSString *epgID;    // chaîne Xtream : stream_id, sert à get_short_epg (nil pour M3U, films, séries)
 @property (nonatomic, copy) NSString *vodID;    // film Xtream : stream_id, sert à get_vod_info
 @property (nonatomic, copy) NSString *key;     // nom sans casse ni accents, pour la recherche (rempli par Library)
+@property (nonatomic) NSInteger duration;       // épisode : durée en secondes, 0 si inconnue
 @property (nonatomic) NSInteger added;          // film / série Xtream : date d'ajout (timestamp), 0 si inconnue
 @end
 
@@ -47,7 +48,7 @@ NSArray<Channel *> *ParseXtream(NSString *kind, id streams, id cats, NSString *s
 // `info` : JSON de get_series_info. Épisodes triés par saison puis numéro.
 NSArray<Channel *> *ParseXtreamEpisodes(id info, NSString *server, NSString *user, NSString *pass);
 
-// `json` : réponse de get_vod_info ou get_series_info. Retourne @{plot, rating, backdrop (NSURL)} (clés absentes si vides),
+// `json` : réponse de get_vod_info ou get_series_info. Retourne @{plot, rating, backdrop (NSURL), trailer (NSURL), duration (NSNumber, secondes)} (clés absentes si vides),
 // ou nil si la réponse n'a pas de bloc "info".
 NSDictionary *ParseXtreamInfo(id json);
 // Clé "trailer" (NSURL YouTube) en plus si le panel en fournit un. SearchTitle : "FR - Titre (2020) [4K]" -> "Titre".

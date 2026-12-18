@@ -27,6 +27,35 @@ static NSString *TimeText(NSTimeInterval t) {
              : [NSString stringWithFormat:@"%ld:%02ld", (long)m, (long)s % 60];
 }
 
+static NSString *DurationText(NSInteger secs) {
+    NSInteger m = (secs + 30) / 60;
+    return m >= 60 ? [NSString stringWithFormat:@"%ld h %02ld", (long)m / 60, (long)m % 60] : [NSString stringWithFormat:@"%ld min", (long)m];
+}
+
+// Ligne d'épisode : vignette, titre, puis durée / reprise et synopsis.
+@interface EpisodeCell : UITableViewCell
+@property (nonatomic, strong) NSURL *url;
+@property (nonatomic, strong) NSURLSessionTask *task;
+@end
+
+@implementation EpisodeCell
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.contentView.bounds.size.width, h = self.contentView.bounds.size.height, x = 15 + 128 + 12, tw = w - x - 15;
+    self.imageView.frame = CGRectMake(15, 8, 128, h - 16);
+    self.textLabel.frame = CGRectMake(x, 8, tw, 22);
+    CGFloat dh = MIN([self.detailTextLabel sizeThatFits:CGSizeMake(tw, h - 40)].height, h - 40);
+    self.detailTextLabel.frame = CGRectMake(x, 32, tw, dh);
+}
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    [self.task cancel];
+    self.task = nil;
+    self.url = nil;
+    self.imageView.image = nil;
+}
+@end
+
 // Saisons = suites consécutives d'épisodes de même groupe (déjà triés par saison).
 static NSArray<NSArray<Channel *> *> *Seasons(NSArray<Channel *> *eps) {
     NSMutableArray *out = [NSMutableArray array];
@@ -46,6 +75,8 @@ static const CGFloat kHeaderHeight = 390;
 @interface DetailHeader : UIView
 @property (nonatomic, strong) UIImageView *backdrop, *poster;
 @property (nonatomic, strong) UILabel *titleL, *meta, *plot;
+@property (nonatomic, copy) NSString *rating;
+@property (nonatomic) NSInteger secs;
 @property (nonatomic, strong) UISegmentedControl *picker;
 @property (nonatomic, strong) UIButton *play, *restart, *trailer, *critic;
 @end
@@ -110,7 +141,7 @@ static const CGFloat kHeaderHeight = 390;
 - (void)fill:(Channel *)c {
     self.titleL.text = c.name;
     self.plot.text = c.plot;
-    [self setRating:c.rating group:c.group];
+    [self setRating:c.rating secs:c.duration group:c.group];
     self.poster.backgroundColor = ColorForTitle(c.name);
     if (!c.image) return;
     __weak DetailHeader *w = self;
@@ -121,15 +152,22 @@ static const CGFloat kHeaderHeight = 390;
     });
 }
 
-- (void)setRating:(NSString *)r group:(NSString *)g {
-    NSString *stars = RatingText(r);
-    self.meta.text = stars ? (g.length ? [NSString stringWithFormat:@"%@  ·  %@", stars, g] : stars) : g;
+// Note, durée et catégorie sur une ligne ; les infos arrivent en deux temps (liste, puis get_vod_info).
+- (void)setRating:(NSString *)r secs:(NSInteger)secs group:(NSString *)g {
+    self.rating = r;
+    self.secs = secs;
+    NSMutableArray *parts = [NSMutableArray array];
+    if (RatingText(r)) [parts addObject:RatingText(r)];
+    if (secs > 0) [parts addObject:DurationText(secs)];
+    if (g.length) [parts addObject:g];
+    self.meta.text = [parts componentsJoinedByString:@"  ·  "];
 }
 
 // `info` : voir ParseXtreamInfo.
 - (void)apply:(NSDictionary *)info group:(NSString *)g {
     if (info[@"plot"]) self.plot.text = info[@"plot"];
-    if (info[@"rating"]) [self setRating:info[@"rating"] group:g];
+    if (info[@"rating"] || info[@"duration"])
+        [self setRating:info[@"rating"] ?: self.rating secs:[info[@"duration"] integerValue] ?: self.secs group:g];
     self.trailer.hidden = !info[@"trailer"];
     NSURL *b = info[@"backdrop"];
     if (!b) { [self setNeedsLayout]; return; }
@@ -184,6 +222,7 @@ static const CGFloat kHeaderHeight = 390;
     self.tableView.backgroundColor = AppBG();
     self.tableView.separatorColor = [UIColor colorWithWhite:0.25 alpha:1];
     self.tableView.tableFooterView = [UIView new];
+    self.tableView.rowHeight = 90;
     self.head = [[DetailHeader alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, kHeaderHeight)];
     self.head.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [self.head fill:self.ch];
@@ -267,15 +306,30 @@ static const CGFloat kHeaderHeight = 390;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
-    UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"e"]
-        ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"e"];
+    EpisodeCell *c = [t dequeueReusableCellWithIdentifier:@"e"]
+        ?: [[EpisodeCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"e"];
     Channel *e = self.seasons[ip.section][ip.row];
     NSTimeInterval p = ResumePosition(e);
     c.backgroundColor = UIColor.clearColor;
     c.textLabel.textColor = UIColor.whiteColor;
     c.textLabel.text = IsWatched(e) ? [@"✓ " stringByAppendingString:e.name] : e.name;
+    c.imageView.contentMode = UIViewContentModeScaleAspectFill;
+    c.imageView.clipsToBounds = YES;
+    c.imageView.backgroundColor = [UIColor colorWithWhite:0.15 alpha:1];
     c.detailTextLabel.textColor = UIColor.lightGrayColor;
-    c.detailTextLabel.text = p > 0 ? [NSString stringWithFormat:@"Reprendre à %@", TimeText(p)] : nil;
+    c.detailTextLabel.font = [UIFont systemFontOfSize:13];
+    c.detailTextLabel.numberOfLines = 3;
+    NSMutableArray *meta = [NSMutableArray array];
+    if (e.duration) [meta addObject:DurationText(e.duration)];
+    if (p > 0) [meta addObject:[NSString stringWithFormat:@"Reprendre à %@", TimeText(p)]];
+    NSString *line = [meta componentsJoinedByString:@" · "];
+    c.detailTextLabel.text = e.plot.length ? (line.length ? [line stringByAppendingFormat:@"\n%@", e.plot] : e.plot) : (line.length ? line : nil);
+    c.url = e.image;
+    if (e.image) {
+        NSURL *u = e.image;
+        __weak EpisodeCell *w = c;
+        c.task = LoadImage(u, 256, NO, ^(UIImage *i) { if (i && [w.url isEqual:u]) w.imageView.image = i; });
+    }
     return c;
 }
 
