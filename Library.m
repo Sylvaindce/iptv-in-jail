@@ -116,7 +116,7 @@ static NSArray<Channel *> *Keyed(NSArray<Channel *> *list) {
         @autoreleasepool {
             list = ParseXtream(kind, json[@"streams"], json[@"cats"], src[@"server"], src[@"user"], src[@"pass"]);
             [json removeAllObjects]; // libère les données brutes avant la suite
-            if ([kind isEqualToString:@"live"]) list = GroupByQuality(list); // films/séries : un titre n'a pas de variantes SD/HD
+            list = GroupByQuality(list); // "Film (HD)" et "Film (4K)" deviennent une seule affiche
             Keyed(list);
         }
         dispatch_async(dispatch_get_main_queue(), ^{ finish(list, err); });

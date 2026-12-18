@@ -173,7 +173,7 @@
     if (!ch.variants) return;
     UIAlertController *a = [UIAlertController alertControllerWithTitle:ch.name message:@"Choisir la qualité" preferredStyle:UIAlertControllerStyleActionSheet];
     for (Channel *v in ch.variants)
-        [a addAction:[UIAlertAction actionWithTitle:v.name style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { PlayChannel(self, v, NO); }]];
+        [a addAction:[UIAlertAction actionWithTitle:v.name style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { OpenChannel(self, v); }]];
     [a addAction:[UIAlertAction actionWithTitle:@"Annuler" style:UIAlertActionStyleCancel handler:nil]];
     UICollectionViewCell *cell = [self.collectionView cellForItemAtIndexPath:ip];
     a.popoverPresentationController.sourceView = cell; // obligatoire sur iPad

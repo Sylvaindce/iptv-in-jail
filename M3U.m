@@ -282,6 +282,13 @@ NSArray<Channel *> *GroupByQuality(NSArray<Channel *> *list) {
         row.group = v[0].group;
         row.url = v[0].url;
         row.rank = v[0].rank;
+        // Films et séries : la ligne fusionnée garde de quoi s'afficher (affiche, note, date) ; vodID/seriesID restent sur les variantes.
+        row.rating = v[0].rating;
+        row.plot = v[0].plot;
+        for (Channel *c in v) {
+            if (!row.image) row.image = c.image;
+            row.added = MAX(row.added, c.added);
+        }
         row.variants = v;
         row.badges = [seen.array componentsJoinedByString:@" · "];
         [out addObject:row];

@@ -5,6 +5,17 @@
 #import "UI.h"
 
 void OpenChannel(UIViewController *from, Channel *ch) {
+    if (ch.variants && ch.variants[0].vodID || ch.variants[0].seriesID) { // film ou série fusionné : on choisit la version
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:ch.name message:@"Choisir la version" preferredStyle:UIAlertControllerStyleActionSheet];
+        for (Channel *v in ch.variants)
+            [a addAction:[UIAlertAction actionWithTitle:v.name style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { OpenChannel(from, v); }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"Annuler" style:UIAlertActionStyleCancel handler:nil]];
+        a.popoverPresentationController.sourceView = from.view; // obligatoire sur iPad
+        a.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(from.view.bounds), CGRectGetMidY(from.view.bounds), 0, 0);
+        a.popoverPresentationController.permittedArrowDirections = 0;
+        [from presentViewController:a animated:YES completion:nil];
+        return;
+    }
     if (ch.seriesID || ch.vodID) [from.navigationController pushViewController:[[DetailVC alloc] initWithChannel:ch] animated:YES];
     else PlayChannel(from, ch, YES);
 }

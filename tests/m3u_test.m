@@ -115,6 +115,12 @@ int main(void) {
         assert([g[3].variants[0].name isEqualToString:@"Canal+"] && [g[3].badges isEqualToString:@"SD · HD · UHD"]);
         assert([g[4].name isEqualToString:@"M6 HEVC 1080p"] && g[4].variants == nil && g[4].rank == 3); // seule : nom inchangé
 
+        // Films fusionnés : la ligne garde l'affiche, les ids restent sur les versions
+        NSArray<Channel *> *fv = GroupByQuality(ParseXtream(@"movie", @[@{@"name": @"Dune (HD)", @"stream_id": @1, @"added": @"5"},
+                                                                       @{@"name": @"Dune (4K)", @"stream_id": @2, @"stream_icon": @"http://i/d.jpg", @"added": @"9"}], nil, @"h", @"u", @"p"));
+        assert(fv.count == 1 && [fv[0].name isEqualToString:@"Dune"] && fv[0].variants.count == 2 && fv[0].vodID == nil);
+        assert([fv[0].image.absoluteString isEqualToString:@"http://i/d.jpg"] && fv[0].added == 9 && [fv[0].variants[1].vodID isEqualToString:@"2"]);
+
         // Panel qui renvoie un dictionnaire au lieu d'un tableau
         assert(ParseXtream(@"live", @{@"0": st[0]}, @{@"0": ct[0]}, @"h", @"u", @"p").count == 1);
     }
