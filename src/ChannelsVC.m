@@ -86,6 +86,7 @@
     [super viewWillAppear:animated];
     [self reloadIfNeeded];
     if (self.favDirty) [self rebuild];
+    else [self.collectionView reloadItemsAtIndexPaths:self.collectionView.indexPathsForVisibleItems]; // progression et coches après un retour du lecteur
 }
 
 - (void)reloadIfNeeded {

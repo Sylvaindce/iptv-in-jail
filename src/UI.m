@@ -1,5 +1,6 @@
 #import "UI.h"
 #import "Library.h"
+#import "Player.h"
 #import <ImageIO/ImageIO.h>
 
 UIColor *AppBG(void) { return [UIColor colorWithWhite:0.055 alpha:1]; }
@@ -145,7 +146,9 @@ CGFloat PosterHeight(CGFloat width) { return ceil(width * 1.5) + 56; }
 @interface PosterCell ()
 @property (nonatomic, strong) UIView *ph; // fond coloré + initiales tant que l'affiche manque (arrondi sans découpe)
 @property (nonatomic, strong) UIImageView *img;
-@property (nonatomic, strong) UILabel *initials, *title, *sub;
+@property (nonatomic, strong) UILabel *initials, *title, *sub, *seen; // seen : coche "vu"
+@property (nonatomic, strong) UIView *bar;                          // progression d'une lecture entamée
+@property (nonatomic) double frac;
 @property (nonatomic, strong) NSURL *url;
 @property (nonatomic, strong) NSURLSessionTask *task;
 @property (nonatomic) BOOL compact;
@@ -170,7 +173,17 @@ CGFloat PosterHeight(CGFloat width) { return ceil(width * 1.5) + 56; }
         _sub = [UILabel new];
         _sub.font = [UIFont systemFontOfSize:11];
         _sub.textColor = UIColor.lightGrayColor;
-        for (UIView *v in @[_ph, _img, _title, _sub]) [self.contentView addSubview:v];
+        _bar = [UIView new];
+        _bar.backgroundColor = AppAccent();
+        _seen = [UILabel new];
+        _seen.text = @"✓";
+        _seen.font = [UIFont boldSystemFontOfSize:12];
+        _seen.textColor = UIColor.whiteColor;
+        _seen.textAlignment = NSTextAlignmentCenter;
+        _seen.backgroundColor = [UIColor colorWithWhite:0 alpha:0.65];
+        _seen.layer.cornerRadius = 10;
+        _seen.layer.masksToBounds = YES; // 20x20 : coût négligeable
+        for (UIView *v in @[_ph, _img, _title, _sub, _bar, _seen]) [self.contentView addSubview:v];
         [_ph addSubview:_initials];
     }
     return self;
@@ -195,12 +208,19 @@ CGFloat PosterHeight(CGFloat width) { return ceil(width * 1.5) + 56; }
     }
     self.img.frame = self.ph.frame;
     self.initials.frame = self.ph.bounds;
+    CGRect p = self.ph.frame;
+    self.bar.frame = CGRectMake(p.origin.x, CGRectGetMaxY(p) - 3, p.size.width * self.frac, 3);
+    self.seen.frame = CGRectMake(CGRectGetMaxX(p) - 26, p.origin.y + 6, 20, 20);
 }
 
 - (void)configure:(Channel *)ch compact:(BOOL)compact {
     self.compact = compact;
     self.title.text = ch.name;
     self.sub.text = ch.badges ?: RatingText(ch.rating);
+    BOOL media = !compact && !ch.seriesID; // films : progression et coche "vu"
+    self.frac = media ? ResumeFraction(ch) : 0;
+    self.bar.hidden = self.frac <= 0;
+    self.seen.hidden = !media || !IsWatched(ch);
     self.img.image = nil;
     self.img.contentMode = compact ? UIViewContentModeScaleAspectFit : UIViewContentModeScaleAspectFill;
     self.ph.hidden = NO;

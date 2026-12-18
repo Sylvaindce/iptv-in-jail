@@ -33,6 +33,43 @@ static void Remember(Channel *ch, double pos, double dur) {
         if (h.count > kHistoryMax) [h removeObjectsInRange:NSMakeRange(kHistoryMax, h.count - kHistoryMax)];
     }
     [Defaults() setObject:h forKey:kHistory];
+    if (pos >= dur * 0.95 && !IsWatched(ch)) SetWatched(ch, YES);
+}
+
+// --- "Vu" : urls, les plus récentes en dernier. ---
+
+static NSString *const kWatched = @"watched";
+static const NSUInteger kWatchedMax = 2000;
+static NSSet<NSString *> *gWatched; // copie en mémoire : IsWatched est appelé par chaque cellule affichée
+
+BOOL IsWatched(Channel *ch) {
+    if (!gWatched) gWatched = [NSSet setWithArray:[Defaults() arrayForKey:kWatched] ?: @[]];
+    for (Channel *v in ch.variants ?: @[ch]) if (v.url && [gWatched containsObject:v.url.absoluteString]) return YES;
+    return NO;
+}
+
+void SetWatched(Channel *ch, BOOL on) {
+    NSString *u = ch.url.absoluteString;
+    if (!u) return;
+    NSMutableArray *a = [[Defaults() arrayForKey:kWatched] mutableCopy] ?: [NSMutableArray array];
+    [a removeObject:u];
+    if (on) {
+        [a addObject:u];
+        if (a.count > kWatchedMax) [a removeObjectsInRange:NSMakeRange(0, a.count - kWatchedMax)];
+        NSMutableArray *h = [[Defaults() arrayForKey:kHistory] mutableCopy]; // vu : plus rien à reprendre
+        for (NSDictionary *d in [h copy]) if ([d[@"url"] isEqualToString:u]) [h removeObject:d];
+        if (h) [Defaults() setObject:h forKey:kHistory];
+    }
+    [Defaults() setObject:a forKey:kWatched];
+    gWatched = nil;
+}
+
+double ResumeFraction(Channel *ch) {
+    NSString *u = ch.url.absoluteString;
+    if (!u) return 0;
+    for (NSDictionary *d in [Defaults() arrayForKey:kHistory])
+        if ([d[@"url"] isEqualToString:u]) return [d[@"dur"] doubleValue] > 0 ? MIN([d[@"pos"] doubleValue] / [d[@"dur"] doubleValue], 1) : 0;
+    return 0;
 }
 
 NSTimeInterval ResumePosition(Channel *ch) {
@@ -56,8 +93,23 @@ NSArray<Channel *> *ResumeList(void) {
 
 // --- Lecteur intégré ---
 
+// AVPlayer ne lit pas mkv/avi.
+static BOOL IsNative(NSURL *u) {
+    NSString *e = u.pathExtension.lowercaseString;
+    return !e.length || [@[@"mp4", @"m4v", @"mov", @"m3u8", @"ts"] containsObject:e];
+}
+
+static AVPlayerItem *ItemFor(Channel *ch) {
+    // Sans VLC, on tente la sortie HLS du panel pour un mkv/avi (non garanti selon le fournisseur).
+    NSURL *play = IsNative(ch.url) ? ch.url : [[ch.url URLByDeletingPathExtension] URLByAppendingPathExtension:@"m3u8"];
+    // Clé non documentée mais stable depuis iOS 5 : fait suivre le User-Agent aux requêtes HLS.
+    return [AVPlayerItem playerItemWithAsset:[AVURLAsset URLAssetWithURL:play options:@{@"AVURLAssetHTTPHeaderFieldsKey": @{@"User-Agent": kUA}}]];
+}
+
 @interface PlayerVC : AVPlayerViewController
 @property (nonatomic, strong) Channel *channel;
+@property (nonatomic, copy) NSArray<Channel *> *queue;
+@property (nonatomic) NSInteger index;
 @property (nonatomic, strong) id ticker;
 @property (nonatomic, strong) AVPlayerItem *watched;
 @end
@@ -71,14 +123,38 @@ static NSString *SafeURL(NSURL *u) {
 
 // Sans ça, un flux illisible laisse un écran noir sans explication.
 - (void)watch:(AVPlayerItem *)item {
+    [self unwatch];
     self.watched = item;
     [item addObserver:self forKeyPath:@"status" options:0 context:NULL];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(failedToEnd:) name:AVPlayerItemFailedToPlayToEndTimeNotification object:item];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(ended:) name:AVPlayerItemDidPlayToEndTimeNotification object:item];
 }
 
-- (void)dealloc {
-    if (self.watched) [self.watched removeObserver:self forKeyPath:@"status"];
-    [NSNotificationCenter.defaultCenter removeObserver:self];
+- (void)unwatch {
+    if (!self.watched) return;
+    [self.watched removeObserver:self forKeyPath:@"status"];
+    [NSNotificationCenter.defaultCenter removeObserver:self name:nil object:self.watched];
+    self.watched = nil;
+}
+
+- (void)dealloc { [self unwatch]; }
+
+// Fin d'un épisode : on propose le suivant s'il y en a un.
+- (void)ended:(NSNotification *)n {
+    [self save];
+    NSInteger i = self.index + 1;
+    if (i >= (NSInteger)self.queue.count || self.presentedViewController) return;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Épisode suivant" message:self.queue[i].name preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Lire" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        self.index = i;
+        self.channel = self.queue[i];
+        AVPlayerItem *item = ItemFor(self.channel);
+        [self watch:item];
+        [self.player replaceCurrentItemWithPlayerItem:item];
+        [self.player play];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Fermer le lecteur" style:UIAlertActionStyleCancel handler:^(UIAlertAction *x) { [self dismissViewControllerAnimated:YES completion:nil]; }]];
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 - (void)observeValueForKeyPath:(NSString *)k ofObject:(id)o change:(NSDictionary *)c context:(void *)ctx {
@@ -146,26 +222,19 @@ static NSString *SafeURL(NSURL *u) {
 
 @end
 
-void PlayChannel(UIViewController *from, Channel *ch, BOOL resume) {
+void PlayChannel(UIViewController *from, Channel *ch, BOOL resume) { if (ch) PlayQueue(from, @[ch], 0, resume); }
+
+void PlayQueue(UIViewController *from, NSArray<Channel *> *queue, NSInteger i, BOOL resume) {
+    Channel *ch = i >= 0 && i < (NSInteger)queue.count ? queue[i] : nil;
     if (!ch.url) return;
-    if (UseVLC()) {
-        NSURL *v = VLCURL(ch.url);
-        if ([UIApplication.sharedApplication canOpenURL:v]) { [UIApplication.sharedApplication openURL:v options:@{} completionHandler:nil]; return; }
-        // VLC désinstallé depuis : on retombe sur le lecteur intégré.
-    }
-    // AVPlayer ne lit pas mkv/avi : VLC si présent, sinon on tente la sortie HLS du panel (non garanti selon le fournisseur).
-    NSURL *play = ch.url;
-    NSString *ext = ch.url.pathExtension.lowercaseString;
-    if (ext.length && ![@[@"mp4", @"m4v", @"mov", @"m3u8", @"ts"] containsObject:ext]) {
-        NSURL *v = VLCURL(ch.url);
-        if ([UIApplication.sharedApplication canOpenURL:v]) { [UIApplication.sharedApplication openURL:v options:@{} completionHandler:nil]; return; }
-        play = [[ch.url URLByDeletingPathExtension] URLByAppendingPathExtension:@"m3u8"];
-    }
+    // VLC : choisi dans les réglages, ou obligatoire pour un format que AVPlayer ne lit pas. Absent, on retombe sur le lecteur intégré.
+    NSURL *v = VLCURL(ch.url);
+    if ((UseVLC() || !IsNative(ch.url)) && [UIApplication.sharedApplication canOpenURL:v]) { [UIApplication.sharedApplication openURL:v options:@{} completionHandler:nil]; return; }
     PlayerVC *p = [PlayerVC new];
     p.channel = ch;
-    // Clé non documentée mais stable depuis iOS 5 : fait suivre le User-Agent aux requêtes HLS.
-    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:play options:@{@"AVURLAssetHTTPHeaderFieldsKey": @{@"User-Agent": kUA}}];
-    AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:asset];
+    p.queue = queue;
+    p.index = i;
+    AVPlayerItem *item = ItemFor(ch);
     [p watch:item];
     p.player = [AVPlayer playerWithPlayerItem:item];
     NSTimeInterval pos = resume ? ResumePosition(ch) : 0;

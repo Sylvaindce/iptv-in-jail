@@ -61,6 +61,9 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 **Lecture**
 - Lecteur intégré (`AVPlayerViewController`) avec Picture-in-Picture, ou **VLC** si l'application est installée.
 - **Reprise** : la position est enregistrée toutes les 10 secondes (20 titres gardés). Le bouton devient « Reprendre à mm:ss ».
+- **Vu** : un film ou un épisode passe en « vu » à 95 % avec le lecteur intégré (coche sur l'affiche, « ✓ » devant l'épisode). On peut aussi
+  le marquer à la main (bouton « Marquer vu » d'un film, balayage vers la gauche sur un épisode). Une barre rouge sous l'affiche montre la
+  progression d'une lecture entamée. À la fin d'un épisode, le lecteur propose le suivant. VLC n'est pas suivi : pour les mkv, marquage manuel seulement.
 - Le son reste actif même avec le commutateur silencieux.
 - Si le lecteur intégré échoue, une alerte détaille l'erreur (code, réponse HTTP, adresse sans identifiants) et propose VLC.
 
@@ -224,4 +227,4 @@ La CI (`.github/workflows/build.yml`, à chaque push sur `main`) :
 - Le lecteur intégré ne suit pas les films en `mkv` / `avi` si le fournisseur ne sert pas de HLS.
 - La lecture via VLC n'alimente pas l'historique de reprise.
 - Le regroupement par qualité reconnaît les tags ASCII courants (SD, HD, FHD, UHD, 4K, 720p, 1080p…).
-- Pas de guide des programmes (EPG), pas d'enregistrement, pas de téléchargement hors ligne.
+- Guide des programmes limité au programme en cours (Direct, Xtream), pas d'enregistrement, pas de téléchargement hors ligne.

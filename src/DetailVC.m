@@ -172,7 +172,8 @@ static const CGFloat kHeaderHeight = 340;
     [self.head.play addTarget:self action:@selector(playResume) forControlEvents:UIControlEventTouchUpInside];
     [self.head.restart addTarget:self action:@selector(playFromStart) forControlEvents:UIControlEventTouchUpInside];
     self.tableView.tableHeaderView = self.head;
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:nil style:UIBarButtonItemStylePlain target:self action:@selector(toggleFav)];
+    UIBarButtonItem *fav = [[UIBarButtonItem alloc] initWithTitle:nil style:UIBarButtonItemStylePlain target:self action:@selector(toggleFav)];
+    self.navigationItem.rightBarButtonItems = [self isSeries] ? @[fav] : @[fav, [[UIBarButtonItem alloc] initWithTitle:nil style:UIBarButtonItemStylePlain target:self action:@selector(toggleSeen)]];
     [self updateFav];
     [self fetch];
 }
@@ -181,10 +182,15 @@ static const CGFloat kHeaderHeight = 340;
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self.head setResume:ResumePosition(self.ch) series:[self isSeries]];
+    [self updateFav];
     [self.tableView reloadData];
 }
 
-- (void)updateFav { self.navigationItem.rightBarButtonItem.title = IsFavorite(self.ch) ? @"★ Favori" : @"☆ Favori"; }
+- (void)updateFav {
+    self.navigationItem.rightBarButtonItems[0].title = IsFavorite(self.ch) ? @"★ Favori" : @"☆ Favori";
+    if (![self isSeries]) self.navigationItem.rightBarButtonItems[1].title = IsWatched(self.ch) ? @"✓ Vu" : @"Marquer vu";
+}
+- (void)toggleSeen { SetWatched(self.ch, !IsWatched(self.ch)); [self updateFav]; [self.head setResume:ResumePosition(self.ch) series:[self isSeries]]; }
 - (void)toggleFav { ToggleFavorite(self.ch); [self updateFav]; }
 
 - (void)playResume { PlayChannel(self, self.ch, YES); }
@@ -246,7 +252,7 @@ static const CGFloat kHeaderHeight = 340;
     NSTimeInterval p = ResumePosition(e);
     c.backgroundColor = UIColor.clearColor;
     c.textLabel.textColor = UIColor.whiteColor;
-    c.textLabel.text = e.name;
+    c.textLabel.text = IsWatched(e) ? [@"✓ " stringByAppendingString:e.name] : e.name;
     c.detailTextLabel.textColor = UIColor.lightGrayColor;
     c.detailTextLabel.text = p > 0 ? [NSString stringWithFormat:@"Reprendre à %@", TimeText(p)] : nil;
     return c;
@@ -254,7 +260,25 @@ static const CGFloat kHeaderHeight = 340;
 
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [t deselectRowAtIndexPath:ip animated:YES];
-    PlayChannel(self, self.seasons[ip.section][ip.row], YES);
+    NSMutableArray *all = [NSMutableArray array]; // tous les épisodes dans l'ordre : le lecteur propose le suivant
+    NSInteger idx = 0;
+    for (NSInteger s = 0; s < (NSInteger)self.seasons.count; s++) {
+        if (s == ip.section) idx = all.count + ip.row;
+        [all addObjectsFromArray:self.seasons[s]];
+    }
+    PlayQueue(self, all, idx, YES);
+}
+
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)t trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
+    Channel *e = self.seasons[ip.section][ip.row];
+    BOOL w = IsWatched(e);
+    UIContextualAction *a = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal title:w ? @"Non vu" : @"Vu" handler:^(UIContextualAction *act, UIView *v, void (^done)(BOOL)) {
+        SetWatched(e, !w);
+        [t reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationNone];
+        done(YES);
+    }];
+    a.backgroundColor = AppAccent();
+    return [UISwipeActionsConfiguration configurationWithActions:@[a]];
 }
 
 @end

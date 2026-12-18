@@ -53,7 +53,7 @@ static const NSUInteger kRowMax = 30; // affiches par rangée : au-delà, la gri
 }
 
 - (void)setItems:(NSArray<Channel *> *)items {
-    if (_items == items) return; // mêmes données (liste immuable en cache) : on garde la position de défilement
+    if (_items == items) { [self.cv reloadItemsAtIndexPaths:self.cv.indexPathsForVisibleItems]; return; } // mêmes données (liste immuable en cache) : position de défilement gardée, progression et coches remises à jour
     _items = [items copy];
     [self.cv reloadData];
     self.cv.contentOffset = CGPointZero;
