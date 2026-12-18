@@ -149,24 +149,24 @@ int main(void) {
         [ud removeObjectForKey:@"history"]; [ud removeObjectForKey:@"watched"];
         assert([MediaKey(@"http://h:80/movie/u/p/12.mp4") isEqualToString:@"http://h:80/movie/12.mp4"]);
         assert([MediaKey(@"http://h/live/u/p/3.ts") isEqualToString:MediaKey(@"http://h/live/u2/p2/3.ts")] && MediaKey(nil) == nil);
-        Channel *m = [Channel new]; m.name = @"Film"; m.url = [NSURL URLWithString:@"http://h/movie/u/p/12.mp4"];
-        Channel *m2 = [Channel new]; m2.url = [NSURL URLWithString:@"http://h/movie/u/NEW/12.mp4"]; // mot de passe changé
-        RememberPosition(m, 10, 7200);                       // trop tôt : rien à reprendre
-        assert(ResumePosition(m) == 0 && !IsWatched(m));
-        RememberPosition(m, 3600, 7200);
-        assert(ResumePosition(m2) == 3600 && ResumeFraction(m2) == 0.5 && ResumeList().count == 1);
-        RememberPosition(m, 100, 30);                        // durée < 60 s : ignoré (direct)
-        assert(ResumePosition(m) == 3600);
-        RememberPosition(m, 7000, 7200);                     // >= 95 % : vu, plus rien à reprendre
-        assert(IsWatched(m2) && ResumePosition(m) == 0 && ResumeList().count == 0);
-        SetWatched(m2, NO);                                  // retire aussi la marque posée avec l'ancien mot de passe
-        assert(!IsWatched(m));
+        Channel *film = [Channel new]; film.name = @"Film"; film.url = [NSURL URLWithString:@"http://h/movie/u/p/12.mp4"];
+        Channel *film2 = [Channel new]; film2.url = [NSURL URLWithString:@"http://h/movie/u/NEW/12.mp4"]; // mot de passe changé
+        RememberPosition(film, 10, 7200);                       // trop tôt : rien à reprendre
+        assert(ResumePosition(film) == 0 && !IsWatched(film));
+        RememberPosition(film, 3600, 7200);
+        assert(ResumePosition(film2) == 3600 && ResumeFraction(film2) == 0.5 && ResumeList().count == 1);
+        RememberPosition(film, 100, 30);                        // durée < 60 s : ignoré (direct)
+        assert(ResumePosition(film) == 3600);
+        RememberPosition(film, 7000, 7200);                     // >= 95 % : vu, plus rien à reprendre
+        assert(IsWatched(film2) && ResumePosition(film) == 0 && ResumeList().count == 0);
+        SetWatched(film2, NO);                                  // retire aussi la marque posée avec l'ancien mot de passe
+        assert(!IsWatched(film));
         [ud setObject:@[@"http://h/movie/u/p/12.mp4"] forKey:@"watched"]; // ancienne clé (URL complète), lue avant que le cache mémoire existe
-        SetWatched(m2, NO); // remet le cache mémoire à zéro
-        assert(!IsWatched(m)); // l'ancienne entrée était la même vidéo : retirée
+        SetWatched(film2, NO); // remet le cache mémoire à zéro
+        assert(!IsWatched(film)); // l'ancienne entrée était la même vidéo : retirée
         [ud setObject:@[@"http://h/movie/u/p/12.mp4"] forKey:@"watched"];
-        SetWatched(m2, YES);
-        assert(IsWatched(m) && [[ud arrayForKey:@"watched"] isEqualToArray:@[@"http://h/movie/12.mp4"]]); // migrée sans identifiants
+        SetWatched(film2, YES);
+        assert(IsWatched(film) && [[ud arrayForKey:@"watched"] isEqualToArray:@[@"http://h/movie/12.mp4"]]); // migrée sans identifiants
         for (int i = 0; i < 25; i++) {
             Channel *e = [Channel new]; e.url = [NSURL URLWithString:[NSString stringWithFormat:@"http://h/movie/u/p/%d.mp4", 100 + i]];
             RememberPosition(e, 3600, 7200);
