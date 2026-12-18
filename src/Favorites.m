@@ -26,6 +26,14 @@ static NSSet<NSString *> *Keys(void) {
     return s;
 }
 
+void ForgetFavorites(NSString *src) {
+    NSArray *all = [Defaults() arrayForKey:kFav];
+    NSArray *kept = [all filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"src != %@", src]];
+    if (kept.count == all.count) return;
+    [Defaults() setObject:kept forKey:kFav];
+    gKeys = nil; gList = nil;
+}
+
 BOOL IsFavorite(Channel *ch) {
     NSSet *k = Keys();
     return k.count && [k containsObject:FavKey(ch) ?: @""];

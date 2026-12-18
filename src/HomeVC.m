@@ -258,7 +258,7 @@ static void AddGroups(NSMutableArray *rows, NSArray<Channel *> *list, NSUInteger
     if (self.tableView.tableHeaderView != header) self.tableView.tableHeaderView = header;
 
     self.empty.text = rows.count ? nil
-        : !CurrentSource() ? @"Aucune source.\nAjoutez-en une dans Réglages."
+        : !CurrentSource() ? @"Aucune source.\nAjoutez-en une dans Paramètres."
         : ![CurrentSource()[@"type"] isEqualToString:@"xtream"] ? @"L'accueil présente les films et séries d'un compte Xtream Codes.\nLes chaînes sont dans Direct."
         : @"Chargement…";
     [self.tableView reloadData];

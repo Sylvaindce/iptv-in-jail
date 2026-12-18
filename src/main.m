@@ -32,7 +32,7 @@ static UINavigationController *Tab(UIViewController *root, NSString *title, NSSt
                              Tab([[ChannelsVC alloc] initWithKind:@"live"], @"Direct", @"live"),
                              Tab([[ChannelsVC alloc] initWithKind:@"movie"], @"Films", @"movie"),
                              Tab([[ChannelsVC alloc] initWithKind:@"series"], @"Séries", @"series"),
-                             Tab(sources, @"Réglages", @"settings")];
+                             Tab(sources, @"Paramètres", @"settings")];
     tabs.selectedIndex = CurrentSource() ? 0 : 4; // première ouverture : l'écran des sources demande d'ajouter la première
 
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];

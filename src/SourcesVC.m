@@ -1,4 +1,5 @@
 #import "SourcesVC.h"
+#import "Favorites.h"
 #import "Library.h"
 #import "M3U.h"
 #import "Player.h"
@@ -53,7 +54,7 @@ NSDictionary *CurrentSource(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Sources";
+    self.title = @"Paramètres";
     self.tableView.backgroundColor = AppBG();
     self.tableView.separatorColor = [UIColor colorWithWhite:0.25 alpha:1];
     [self addPlayerFooter];
@@ -220,6 +221,7 @@ static UIImage *GitHubMark(void) {
     NSDictionary *gone = all[ip.row];
     [all removeObjectAtIndex:ip.row];
     SaveSources(all);
+    ForgetFavorites(gone[@"id"]);
     BOOL wasCurrent = [gone[@"id"] isEqualToString:CurrentSourceID()];
     if (wasCurrent) SetCurrent(all.firstObject[@"id"]); // la suivante, ou aucune
     [self reload];

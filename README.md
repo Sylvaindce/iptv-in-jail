@@ -43,10 +43,10 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 | Onglet | Contenu |
 |--------|---------|
 | **Accueil** | Bannière mise en avant, rangée « Reprendre la lecture », films et séries ajoutés récemment, puis une rangée par catégorie. Tirer pour rafraîchir. |
-| **Direct** | Chaînes en liste avec logo, groupées par catégorie. Sous Xtream, le programme en cours s'affiche sous le nom (guide `get_short_epg`, chargé pour les chaînes visibles ; absent si le fournisseur n'en a pas ; désactivable dans Réglages, « Programme en cours »). |
+| **Direct** | Chaînes en liste avec logo, groupées par catégorie. Sous Xtream, le programme en cours s'affiche sous le nom (guide `get_short_epg`, chargé pour les chaînes visibles ; absent si le fournisseur n'en a pas ; désactivable dans Paramètres, « Programme en cours »). |
 | **Films** | Grille d'affiches par catégorie. |
 | **Séries** | Grille d'affiches par catégorie. |
-| **Réglages** | Gestion des sources et choix du lecteur. |
+| **Paramètres** | Gestion des sources et choix du lecteur. |
 
 **Catalogue**
 - **Recherche** instantanée (insensible à la casse et aux accents, avec anti-rebond).
@@ -107,7 +107,7 @@ Le dépôt est regénéré et publié sur GitHub Pages à chaque push sur `main`
 
 ## Configurer une source
 
-Au premier lancement, l'application s'ouvre sur **Réglages**.
+Au premier lancement, l'application s'ouvre sur **Paramètres**.
 
 **Compte Xtream Codes** (recommandé : donne accès aux films, séries, affiches et synopsis)
 - Serveur : `http://hote:port` (ou une URL `get.php` collée en entier).
@@ -133,7 +133,7 @@ Plusieurs sources peuvent coexister ; en changer recharge tous les onglets.
 
 ## Lecteurs : intégré ou VLC
 
-Le choix se fait dans **Réglages** (pied de page) et sur chaque fiche.
+Le choix se fait dans **Paramètres** (pied de page) et sur chaque fiche.
 
 | | Intégré | VLC |
 |---|---|---|
@@ -185,7 +185,7 @@ src/
   main.m        AppDelegate, barre d'onglets, session audio
   M3U.{h,m}     Foundation pur : modèle Channel, parseur M3U, API Xtream, regroupement par qualité
   Library.{h,m} Données partagées : chargement et cache par type, session HTTP, notification de reset
-  SourcesVC     Sources (NSUserDefaults) et écran Réglages
+  SourcesVC     Sources (NSUserDefaults) et écran Paramètres
   HomeVC        Accueil : bannière et rangées horizontales
   ChannelsVC    Direct / Films / Séries : grille ou liste, recherche, catégories repliables
   DetailVC      Fiche film / série, épisodes par saison, point d'entrée OpenChannel()

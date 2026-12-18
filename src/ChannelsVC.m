@@ -124,7 +124,7 @@
 
 - (NSString *)emptyText:(NSError *)err {
     NSDictionary *s = CurrentSource();
-    if (!s) return @"Aucune source.\nAjoutez-en une dans Réglages.";
+    if (!s) return @"Aucune source.\nAjoutez-en une dans Paramètres.";
     if (![self live] && ![s[@"type"] isEqualToString:@"xtream"]) return @"Films et séries : disponibles avec un compte Xtream Codes.";
     return err.localizedDescription ?: @"Aucun contenu trouvé. Vérifiez l'adresse, les identifiants ou l'abonnement.";
 }
