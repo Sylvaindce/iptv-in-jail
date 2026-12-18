@@ -1,4 +1,5 @@
 #import "../src/M3U.h"
+#import "../src/History.h"
 #import <assert.h>
 
 int main(void) {
@@ -76,6 +77,7 @@ int main(void) {
         assert([[ParseXtreamInfo(@{@"info": @{@"youtube_trailer": @"https://youtu.be/x"}})[@"trailer"] absoluteString] isEqualToString:@"https://youtu.be/x"]);
         assert(ParseXtreamInfo(@{@"info": @{@"youtube_trailer": @"pas un id !"}})[@"trailer"] == nil);
         assert([SearchTitle(@"FR - Le Film (2020) [4K]") isEqualToString:@"Le Film"] && [SearchTitle(@"Alien") isEqualToString:@"Alien"]);
+        assert([SearchTitle(@"[4K]") isEqualToString:@"[4K]"]); // que des tags : jamais de recherche vide
         assert(ParseXtreamInfo(@"x") == nil && ParseXtreamInfo(@{@"info": @{}}).count == 0);
         assert([ParseM3U(@"#EXTINF:-1 tvg-logo=\"http://i/l.png\",A\nhttp://h/a\n")[0].image.absoluteString isEqualToString:@"http://i/l.png"]);
 
@@ -136,6 +138,41 @@ int main(void) {
         assert([ParseXtream(@"live", st, ct, @"h", @"u", @"p")[0].epgID length] > 0);
         // Panel qui renvoie un dictionnaire au lieu d'un tableau
         assert(ParseXtream(@"live", @{@"0": st[0]}, @{@"0": ct[0]}, @"h", @"u", @"p").count == 1);
+
+        // Liste JSON précédée d'un BOM UTF-8 : lue quand même, objet par objet
+        NSMutableData *bom = [NSMutableData dataWithBytes:"\xEF\xBB\xBF" length:3];
+        [bom appendData:[@"[{\"stream_id\":7,\"name\":\"Chaine\",\"category_id\":\"1\"}]" dataUsingEncoding:NSUTF8StringEncoding]];
+        assert(ParseXtream(@"live", bom, nil, @"h", @"u", @"p").count == 1);
+
+        // Historique et "vu" : clé sans identifiants, seuil de 95 %, plafond de 20 lectures
+        NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+        [ud removeObjectForKey:@"history"]; [ud removeObjectForKey:@"watched"];
+        assert([MediaKey(@"http://h:80/movie/u/p/12.mp4") isEqualToString:@"http://h:80/movie/12.mp4"]);
+        assert([MediaKey(@"http://h/live/u/p/3.ts") isEqualToString:MediaKey(@"http://h/live/u2/p2/3.ts")] && MediaKey(nil) == nil);
+        Channel *m = [Channel new]; m.name = @"Film"; m.url = [NSURL URLWithString:@"http://h/movie/u/p/12.mp4"];
+        Channel *m2 = [Channel new]; m2.url = [NSURL URLWithString:@"http://h/movie/u/NEW/12.mp4"]; // mot de passe changé
+        RememberPosition(m, 10, 7200);                       // trop tôt : rien à reprendre
+        assert(ResumePosition(m) == 0 && !IsWatched(m));
+        RememberPosition(m, 3600, 7200);
+        assert(ResumePosition(m2) == 3600 && ResumeFraction(m2) == 0.5 && ResumeList().count == 1);
+        RememberPosition(m, 100, 30);                        // durée < 60 s : ignoré (direct)
+        assert(ResumePosition(m) == 3600);
+        RememberPosition(m, 7000, 7200);                     // >= 95 % : vu, plus rien à reprendre
+        assert(IsWatched(m2) && ResumePosition(m) == 0 && ResumeList().count == 0);
+        SetWatched(m2, NO);                                  // retire aussi la marque posée avec l'ancien mot de passe
+        assert(!IsWatched(m));
+        [ud setObject:@[@"http://h/movie/u/p/12.mp4"] forKey:@"watched"]; // ancienne clé (URL complète), lue avant que le cache mémoire existe
+        SetWatched(m2, NO); // remet le cache mémoire à zéro
+        assert(!IsWatched(m)); // l'ancienne entrée était la même vidéo : retirée
+        [ud setObject:@[@"http://h/movie/u/p/12.mp4"] forKey:@"watched"];
+        SetWatched(m2, YES);
+        assert(IsWatched(m) && [[ud arrayForKey:@"watched"] isEqualToArray:@[@"http://h/movie/12.mp4"]]); // migrée sans identifiants
+        for (int i = 0; i < 25; i++) {
+            Channel *e = [Channel new]; e.url = [NSURL URLWithString:[NSString stringWithFormat:@"http://h/movie/u/p/%d.mp4", 100 + i]];
+            RememberPosition(e, 3600, 7200);
+        }
+        assert(ResumeList().count == 20);
+        [ud removeObjectForKey:@"history"]; [ud removeObjectForKey:@"watched"];
     }
     return 0;
 }

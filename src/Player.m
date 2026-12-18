@@ -5,8 +5,6 @@
 #import <CoreMedia/CoreMedia.h>
 
 static NSString *const kVLCKey = @"useVLC";
-static NSString *const kHistory = @"history";
-static const NSUInteger kHistoryMax = 20;
 
 static NSUserDefaults *Defaults(void) { return NSUserDefaults.standardUserDefaults; }
 
@@ -20,76 +18,6 @@ static NSURL *VLCURL(NSURL *u) {
 
 static BOOL VLCAvailable(void) { return [UIApplication.sharedApplication canOpenURL:VLCURL([NSURL URLWithString:@"http://x"])]; }
 static BOOL UseVLC(void) { return [Defaults() boolForKey:kVLCKey]; }
-
-// --- Historique de reprise : @[@{url, name, image, pos, dur}], le plus récent en premier. ---
-
-static void Remember(Channel *ch, double pos, double dur) {
-    if (!ch.url || !isfinite(pos) || !isfinite(dur) || dur < 60) return; // direct : durée indéfinie
-    NSMutableArray *h = [[Defaults() arrayForKey:kHistory] mutableCopy] ?: [NSMutableArray array];
-    NSString *u = ch.url.absoluteString;
-    for (NSDictionary *d in [h copy]) if ([d[@"url"] isEqualToString:u]) [h removeObject:d];
-    if (pos >= 30 && pos < dur * 0.95) { // début ou fin de film : rien à reprendre
-        [h insertObject:@{@"url": u, @"name": ch.name ?: @"", @"image": ch.image.absoluteString ?: @"", @"pos": @(pos), @"dur": @(dur)} atIndex:0];
-        if (h.count > kHistoryMax) [h removeObjectsInRange:NSMakeRange(kHistoryMax, h.count - kHistoryMax)];
-    }
-    [Defaults() setObject:h forKey:kHistory];
-    if (pos >= dur * 0.95 && !IsWatched(ch)) SetWatched(ch, YES);
-}
-
-// --- "Vu" : urls, les plus récentes en dernier. ---
-
-static NSString *const kWatched = @"watched";
-static const NSUInteger kWatchedMax = 2000;
-static NSSet<NSString *> *gWatched; // copie en mémoire : IsWatched est appelé par chaque cellule affichée
-
-BOOL IsWatched(Channel *ch) {
-    if (!gWatched) gWatched = [NSSet setWithArray:[Defaults() arrayForKey:kWatched] ?: @[]];
-    for (Channel *v in ch.variants ?: @[ch]) if (v.url && [gWatched containsObject:v.url.absoluteString]) return YES;
-    return NO;
-}
-
-void SetWatched(Channel *ch, BOOL on) {
-    NSString *u = ch.url.absoluteString;
-    if (!u) return;
-    NSMutableArray *a = [[Defaults() arrayForKey:kWatched] mutableCopy] ?: [NSMutableArray array];
-    [a removeObject:u];
-    if (on) {
-        [a addObject:u];
-        if (a.count > kWatchedMax) [a removeObjectsInRange:NSMakeRange(0, a.count - kWatchedMax)];
-        NSMutableArray *h = [[Defaults() arrayForKey:kHistory] mutableCopy]; // vu : plus rien à reprendre
-        for (NSDictionary *d in [h copy]) if ([d[@"url"] isEqualToString:u]) [h removeObject:d];
-        if (h) [Defaults() setObject:h forKey:kHistory];
-    }
-    [Defaults() setObject:a forKey:kWatched];
-    gWatched = nil;
-}
-
-double ResumeFraction(Channel *ch) {
-    NSString *u = ch.url.absoluteString;
-    if (!u) return 0;
-    for (NSDictionary *d in [Defaults() arrayForKey:kHistory])
-        if ([d[@"url"] isEqualToString:u]) return [d[@"dur"] doubleValue] > 0 ? MIN([d[@"pos"] doubleValue] / [d[@"dur"] doubleValue], 1) : 0;
-    return 0;
-}
-
-NSTimeInterval ResumePosition(Channel *ch) {
-    NSString *u = ch.url.absoluteString;
-    for (NSDictionary *d in [Defaults() arrayForKey:kHistory]) if ([d[@"url"] isEqualToString:u]) return [d[@"pos"] doubleValue];
-    return 0;
-}
-
-NSArray<Channel *> *ResumeList(void) {
-    NSMutableArray *out = [NSMutableArray array];
-    for (NSDictionary *d in [Defaults() arrayForKey:kHistory]) {
-        Channel *c = [Channel new];
-        c.name = d[@"name"];
-        c.url = [NSURL URLWithString:d[@"url"]];
-        c.image = [d[@"image"] length] ? [NSURL URLWithString:d[@"image"]] : nil;
-        c.group = @"";
-        if (c.url) [out addObject:c];
-    }
-    return out;
-}
 
 // --- Lecteur intégré ---
 
@@ -218,7 +146,7 @@ static NSString *SafeURL(NSURL *u) {
 }
 
 - (void)save {
-    Remember(self.channel, CMTimeGetSeconds(self.player.currentTime), CMTimeGetSeconds(self.player.currentItem.duration));
+    RememberPosition(self.channel, CMTimeGetSeconds(self.player.currentTime), CMTimeGetSeconds(self.player.currentItem.duration));
 }
 
 - (void)viewDidAppear:(BOOL)animated {

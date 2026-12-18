@@ -1,4 +1,5 @@
 #import "Favorites.h"
+#import "History.h"
 #import "SourcesVC.h"
 
 NSString *const FavoritesChangedNotification = @"FavoritesChanged";
@@ -10,7 +11,7 @@ static NSUserDefaults *Defaults(void) { return NSUserDefaults.standardUserDefaul
 // shortcut: si le fournisseur ajoute une version plus basse plus tard, le favori est perdu ; on ne le recolle pas.
 static NSString *FavKey(Channel *c) {
     Channel *x = c.variants.firstObject ?: c;
-    return x.vodID ? [@"m" stringByAppendingString:x.vodID] : x.seriesID ? [@"s" stringByAppendingString:x.seriesID] : x.url.absoluteString;
+    return x.vodID ? [@"m" stringByAppendingString:x.vodID] : x.seriesID ? [@"s" stringByAppendingString:x.seriesID] : MediaKey(x.url.absoluteString); // sans identifiants : changer le mot de passe ne perd pas les favoris du direct
 }
 
 static NSSet<NSString *> *gKeys;     // identifiants de la source active
@@ -21,7 +22,7 @@ static NSSet<NSString *> *Keys(void) {
     NSString *src = CurrentSourceID() ?: @"";
     if (gKeys && [gKeysSrc isEqualToString:src]) return gKeys;
     NSMutableSet *s = [NSMutableSet set];
-    for (NSDictionary *d in [Defaults() arrayForKey:kFav]) if ([d[@"src"] isEqualToString:src]) [s addObject:d[@"id"]];
+    for (NSDictionary *d in [Defaults() arrayForKey:kFav]) if ([d[@"src"] isEqualToString:src]) [s addObject:MediaKey(d[@"id"])];
     gKeys = s; gKeysSrc = src; gList = nil;
     return s;
 }
@@ -45,7 +46,7 @@ void ToggleFavorite(Channel *ch) {
     NSMutableArray *a = [[Defaults() arrayForKey:kFav] mutableCopy] ?: [NSMutableArray array];
     BOOL removed = NO;
     for (NSDictionary *d in [a copy])
-        if ([d[@"src"] isEqualToString:src] && [d[@"id"] isEqualToString:id_]) { [a removeObject:d]; removed = YES; }
+        if ([d[@"src"] isEqualToString:src] && [MediaKey(d[@"id"]) isEqualToString:id_]) { [a removeObject:d]; removed = YES; }
     if (!removed) {
         Channel *x = ch.variants.firstObject ?: ch;
         [a insertObject:@{@"src": src, @"id": id_, @"name": ch.name ?: @"", @"group": ch.group ?: @"", @"image": ch.image.absoluteString ?: @"",

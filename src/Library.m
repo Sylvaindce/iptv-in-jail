@@ -97,10 +97,10 @@ static void EPGPump(void) {
         void (^finish)(NSString *, NSInteger) = ^(NSString *text, NSInteger gen) {
             gEPGRunning--;
             if (gen == gEPGGen) {
-                [gEPG setObject:@{@"text": text, @"at": NSDate.date} forKey:eid];
+                if (text) [gEPG setObject:@{@"text": text, @"at": NSDate.date} forKey:eid]; // nil = erreur réseau : on ne la garde pas 5 min
                 NSArray *ws = gEPGWaiters[eid];
                 [gEPGWaiters removeObjectForKey:eid];
-                for (void (^w)(NSString *) in ws) w(text);
+                for (void (^w)(NSString *) in ws) w(text ?: @"");
             }
             EPGPump();
         };
@@ -109,7 +109,7 @@ static void EPGPump(void) {
         if (!u) { finish(@"", gen); return; }
         [[Session() dataTaskWithURL:u completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
             NSDictionary *p = d && !e ? ParseXtreamEPG([NSJSONSerialization JSONObjectWithData:d options:0 error:nil], NSDate.date.timeIntervalSince1970) : nil;
-            NSString *text = @"";
+            NSString *text = e || HTTPError(r) ? nil : @"";
             if (p) {
                 NSTimeInterval stop = [p[@"stop"] doubleValue];
                 if (stop > 0) {
@@ -231,7 +231,8 @@ void CancelEPG(NSString *eid) {
             // Le contenu reste en données brutes : ParseXtream le lit objet par objet (mémoire du 1 Go de l'iPad mini).
             id j = !d.length ? nil : [k isEqualToString:@"streams"] ? d : [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
             NSError *he = e ?: HTTPError(r);
-            @synchronized (json) { if (j) json[k] = j; if (he) err = he; else if (j) fresh[ck] = d; }
+            // Seule l'erreur des flux compte : un refus sur les catégories (connexion limitée) ne doit ni bloquer le cache ni masquer la liste.
+            @synchronized (json) { if (j) json[k] = j; if (he) { if ([k isEqualToString:@"streams"]) err = he; } else if (j) fresh[ck] = d; }
             dispatch_group_leave(g);
         }] resume];
     }

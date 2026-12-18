@@ -189,7 +189,8 @@ src/
   HomeVC        Accueil : bannière et rangées horizontales
   ChannelsVC    Direct / Films / Séries : grille ou liste, recherche, catégories repliables
   DetailVC      Fiche film / série, épisodes par saison, point d'entrée OpenChannel()
-  Player        Lecteur intégré, VLC, historique de reprise
+  Player        Lecteur intégré, VLC
+  History.{h,m} Foundation pur : historique de reprise et marques « vu » (testé)
   UI            Couleurs, icônes d'onglets, chargement et cache d'images, cellules
 Resources/Info.plist, LaunchScreen.storyboard, layout/DEBIAN/postinst, control, Makefile
 tests/m3u_test.m
@@ -212,7 +213,7 @@ Le détail des conventions (commentaires et textes d'interface en français) est
 Seul le parseur (`M3U.m`) est testé, sur l'hôte (macOS, Foundation) :
 
 ```sh
-clang -fobjc-arc -framework Foundation tests/m3u_test.m src/M3U.m -o /tmp/m3u_test && /tmp/m3u_test
+clang -fobjc-arc -framework Foundation tests/m3u_test.m src/M3U.m src/History.m -o /tmp/m3u_test && /tmp/m3u_test
 ```
 
 Le fichier est un unique `main()` avec des `assert` : ajouter des cas dans `tests/m3u_test.m`.

@@ -102,8 +102,9 @@ static NSURL *MediaURL(NSURLComponents *base, NSString *prefix, NSString *type, 
 // Appelle `each` pour chaque objet d'un tableau JSON, un par un, en libérant chacun aussitôt.
 // Retourne NO si `data` n'est pas un tableau : l'appelant retombe alors sur le décodage complet.
 static BOOL EachJSONObject(NSData *data, void (^each)(NSDictionary *)) {
-    const char *b = data.bytes;
+    const unsigned char *b = data.bytes; // non signé : isspace() est indéfini pour les octets négatifs
     NSUInteger n = data.length, i = 0, start = 0;
+    if (n >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) i = 3; // BOM UTF-8 que certains panels ajoutent
     while (i < n && isspace(b[i])) i++;
     if (i >= n || b[i] != '[') return NO;
     int depth = 0;
@@ -214,7 +215,9 @@ NSDictionary *ParseXtreamInfo(id json) {
 NSString *SearchTitle(NSString *name) {
     NSString *s = [name stringByReplacingOccurrencesOfString:@"\\s*[\\(\\[][^\\)\\]]*[\\)\\]]" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, name.length)];
     s = [s stringByReplacingOccurrencesOfString:@"^\\s*[A-Z]{2,3}\\s*[-:|]\\s*" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, s.length)];
-    return [s stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    s = [s stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    // shortcut: un titre réel de 2-3 majuscules suivi d'un tiret ("UP - Là-haut") perd son début, indiscernable d'un préfixe de langue.
+    return s.length ? s : [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]; // rien que des tags : on garde le nom
 }
 
 // Les épisodes sont dans {"1":[ep,...],"2":[...]} ou [[ep,...],...] selon le panel : on aplatit.

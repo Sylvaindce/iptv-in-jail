@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Test du parseur M3U
-        run: clang -fobjc-arc -framework Foundation tests/m3u_test.m src/M3U.m -o /tmp/m3u_test && /tmp/m3u_test
+        run: clang -fobjc-arc -framework Foundation tests/m3u_test.m src/M3U.m src/History.m -o /tmp/m3u_test && /tmp/m3u_test
 
       - name: Installer Theos
         run: |

@@ -145,6 +145,7 @@ static const NSUInteger kRowMax = 30; // affiches par rangée : au-delà, la gri
 @property (nonatomic, strong) BannerView *banner;
 @property (nonatomic, strong) UILabel *empty;
 @property (nonatomic) BOOL dirty;
+@property (nonatomic) BOOL force;   // tirer pour rafraîchir : le prochain chargement ignore le cache disque
 @end
 
 @implementation HomeVC
@@ -184,8 +185,14 @@ static const NSUInteger kRowMax = 30; // affiches par rangée : au-delà, la gri
 - (void)reloadIfNeeded {
     if (!self.dirty) return;
     self.dirty = NO;
-    for (NSString *k in @[@"movie", @"series"])
-        [Library.shared loadKind:k refresh:NO done:^(NSArray<Channel *> *l, NSError *e) { [self.refreshControl endRefreshing]; [self recompute]; }];
+    BOOL refresh = self.force;
+    self.force = NO;
+    dispatch_group_t g = dispatch_group_create(); // un seul calcul une fois films et séries chargés
+    for (NSString *k in @[@"movie", @"series"]) {
+        dispatch_group_enter(g);
+        [Library.shared loadKind:k refresh:refresh done:^(NSArray<Channel *> *l, NSError *e) { dispatch_group_leave(g); }];
+    }
+    dispatch_group_notify(g, dispatch_get_main_queue(), ^{ [self.refreshControl endRefreshing]; [self recompute]; });
 }
 
 - (void)sourceReset {
@@ -198,6 +205,7 @@ static const NSUInteger kRowMax = 30; // affiches par rangée : au-delà, la gri
 }
 
 - (void)refresh {
+    self.force = YES; // reset recharge tout de suite (cet écran est visible) : le drapeau doit être posé avant
     [Library.shared reset]; // recharge aussi les autres onglets, à leur prochaine apparition
 }
 
