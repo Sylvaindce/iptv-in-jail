@@ -15,6 +15,7 @@
 @property (nonatomic, strong) UILabel *empty;
 @property (nonatomic) BOOL dirty;                              // à (re)charger à la prochaine apparition
 @property (nonatomic, strong) NSMutableSet<NSString *> *collapsed; // titres des catégories réduites
+@property (nonatomic, strong) NSMutableSet<NSString *> *collapsedSearch; // idem pendant une recherche, remis à zéro à chaque frappe
 @property (nonatomic, strong) UIBarButtonItem *toggleAll;
 @property (nonatomic, strong) UIBarButtonItem *optionsBtn;     // films et séries : tri, format de fichier (debug), tout réduire
 @property (nonatomic) BOOL favDirty;                           // un favori a changé ailleurs (fiche) : section ★ à refaire à la prochaine apparition
@@ -39,6 +40,7 @@
         _all = @[];
         _sections = @[];
         _collapsed = [NSMutableSet set];
+        _collapsedSearch = [NSMutableSet set];
     }
     return self;
 }
@@ -114,6 +116,7 @@
     self.all = @[];
     self.format = nil;
     [self.collapsed removeAllObjects];
+    [self.collapsedSearch removeAllObjects];
     self.dirty = YES;
     self.message = nil;
     [self rebuild];
@@ -222,20 +225,21 @@ static NSArray<NSString *> *SortTitles(void) { return @[@"Catégories", @"Récen
 
 // Anti-rebond : on filtre quand la frappe s'arrête, pas à chaque touche.
 - (void)updateSearchResultsForSearchController:(UISearchController *)s {
+    [self.collapsedSearch removeAllObjects];
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(rebuild) object:nil];
     [self performSelector:@selector(rebuild) withObject:nil afterDelay:0.25];
 }
 
-// Pendant une recherche tout reste déplié : un résultat ne doit pas se cacher dans une catégorie réduite.
-- (BOOL)isCollapsed:(NSInteger)section {
-    return !self.search.searchBar.text.length && [self.collapsed containsObject:self.sections[section][@"title"]];
-}
+// Pendant une recherche, l'état de réduction est à part : une catégorie réduite avant ne cache pas de résultat.
+- (NSMutableSet<NSString *> *)folded { return self.search.searchBar.text.length ? self.collapsedSearch : self.collapsed; }
 
-- (BOOL)allCollapsed { return self.collapsed.count >= self.sections.count; }
+- (BOOL)isCollapsed:(NSInteger)section { return [[self folded] containsObject:self.sections[section][@"title"]]; }
+
+- (BOOL)allCollapsed { return [self folded].count >= self.sections.count; }
 
 - (void)toggleAllSections {
-    if ([self allCollapsed]) [self.collapsed removeAllObjects];
-    else for (NSDictionary *s in self.sections) [self.collapsed addObject:s[@"title"]];
+    if ([self allCollapsed]) [[self folded] removeAllObjects];
+    else for (NSDictionary *s in self.sections) [[self folded] addObject:s[@"title"]];
     [self rebuild];
     [self.collectionView setContentOffset:CGPointMake(0, -self.collectionView.adjustedContentInset.top) animated:NO];
 }
@@ -260,8 +264,8 @@ static NSArray<NSString *> *SortTitles(void) { return @[@"Catégories", @"Récen
     h.label.text = [NSString stringWithFormat:@"%@  %@  (%lu)", [self isCollapsed:ip.section] ? @"▸" : @"▾", title, (unsigned long)[self.sections[ip.section][@"items"] count]];
     __weak ChannelsVC *w = self;
     h.onTap = ^{
-        if (w.search.searchBar.text.length) return;
-        if ([w.collapsed containsObject:title]) [w.collapsed removeObject:title]; else [w.collapsed addObject:title];
+        NSMutableSet *f = [w folded];
+        if ([f containsObject:title]) [f removeObject:title]; else [f addObject:title];
         w.toggleAll.title = [w allCollapsed] ? @"Tout déplier" : @"Tout réduire";
         [w.collectionView reloadSections:[NSIndexSet indexSetWithIndex:ip.section]]; // pas de re-regroupement de toute la liste
     };
