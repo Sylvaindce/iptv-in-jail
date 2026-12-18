@@ -32,6 +32,39 @@ static NSArray<Channel *> *Keyed(NSArray<Channel *> *list) {
     return list;
 }
 
+// --- Cache disque des réponses brutes : un lancement n'a plus à retélécharger ni reparser depuis le réseau. ---
+// Clé = serveur + identifiants + action : changer de compte ne ressert jamais l'ancienne liste.
+// shortcut: un mot de passe change => nouvelle clé, mais l'ancien fichier reste jusqu'à 7 jours ; purge au premier accès.
+
+static const NSTimeInterval kCacheTTL = 6 * 3600;
+
+static NSString *CachePath(NSString *key) {
+    static NSString *dir;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dir = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"lists"];
+        NSFileManager *fm = NSFileManager.defaultManager;
+        [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        for (NSString *f in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+            NSString *p = [dir stringByAppendingPathComponent:f];
+            if ([[[fm attributesOfItemAtPath:p error:nil] fileModificationDate] timeIntervalSinceNow] < -7 * 86400) [fm removeItemAtPath:p error:nil];
+        }
+    });
+    uint64_t h = 5381; // djb2 : stable d'un lancement à l'autre, contrairement à -[NSString hash]
+    for (const char *c = key.UTF8String; *c; c++) h = h * 33 + (unsigned char)*c;
+    return [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%016llx", h]];
+}
+
+// Fichier mappé en mémoire : pas de copie de plusieurs dizaines de Mo dans le tas.
+static NSData *CacheRead(NSString *key) {
+    NSString *p = CachePath(key);
+    NSDate *d = [[NSFileManager.defaultManager attributesOfItemAtPath:p error:nil] fileModificationDate];
+    if (!d || -[d timeIntervalSinceNow] > kCacheTTL) return nil;
+    return [NSData dataWithContentsOfFile:p options:NSDataReadingMappedIfSafe error:nil];
+}
+
+static void CacheWrite(NSString *key, NSData *d) { [d writeToFile:CachePath(key) atomically:YES]; }
+
 @interface Library ()
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSArray<Channel *> *> *lists;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSMutableArray *> *waiting; // type -> LibraryDone en attente
@@ -83,13 +116,18 @@ static NSArray<Channel *> *Keyed(NSArray<Channel *> *list) {
     };
 
     if (!xtream) {
-        [[Session() dataTaskWithURL:m3u completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+        NSString *ck = m3u.absoluteString;
+        void (^handle)(NSData *, NSURLResponse *, NSError *) = ^(NSData *d, NSURLResponse *r, NSError *e) {
             NSString *text = d ? ([[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]
                                   ?: [[NSString alloc] initWithData:d encoding:NSISOLatin1StringEncoding]) : nil;
             NSArray *list = text ? Keyed(GroupByQuality(ParseM3U(text))) : @[];
             NSError *err = e ?: HTTPError(r);
+            if (r && !err && list.count) CacheWrite(ck, d); // r nul = lu depuis le cache
             dispatch_async(dispatch_get_main_queue(), ^{ finish(list, err); });
-        }] resume];
+        };
+        NSData *hit = refresh ? nil : CacheRead(ck);
+        if (hit) dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ handle(hit, nil, nil); });
+        else [[Session() dataTaskWithURL:m3u completionHandler:handle] resume];
         return;
     }
 
@@ -97,17 +135,24 @@ static NSArray<Channel *> *Keyed(NSArray<Channel *> *list) {
     NSArray<NSString *> *names = XtreamActions(kind);
     NSDictionary<NSString *, NSString *> *actions = @{@"streams": names[0], @"cats": names[1]};
     NSMutableDictionary *json = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSData *> *fresh = [NSMutableDictionary dictionary]; // réponses réseau valides, à mettre en cache si le parsing réussit
     __block NSError *err = nil;
     dispatch_group_t g = dispatch_group_create();
     for (NSString *k in actions) {
         NSURL *u = XtreamAPIURL(src[@"server"], src[@"user"], src[@"pass"], actions[k]);
         if (!u) continue;
+        NSString *ck = [NSString stringWithFormat:@"%@|%@|%@|%@", src[@"server"], src[@"user"], src[@"pass"], actions[k]];
+        NSData *hit = refresh ? nil : CacheRead(ck);
+        if (hit) {
+            id j = [k isEqualToString:@"streams"] ? hit : [NSJSONSerialization JSONObjectWithData:hit options:0 error:nil];
+            if (j) { json[k] = j; continue; }
+        }
         dispatch_group_enter(g);
         [[Session() dataTaskWithURL:u completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
             // Le contenu reste en données brutes : ParseXtream le lit objet par objet (mémoire du 1 Go de l'iPad mini).
             id j = !d.length ? nil : [k isEqualToString:@"streams"] ? d : [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
             NSError *he = e ?: HTTPError(r);
-            @synchronized (json) { if (j) json[k] = j; if (he) err = he; }
+            @synchronized (json) { if (j) json[k] = j; if (he) err = he; else if (j) fresh[ck] = d; }
             dispatch_group_leave(g);
         }] resume];
     }
@@ -115,6 +160,8 @@ static NSArray<Channel *> *Keyed(NSArray<Channel *> *list) {
         NSArray *list;
         @autoreleasepool {
             list = ParseXtream(kind, json[@"streams"], json[@"cats"], src[@"server"], src[@"user"], src[@"pass"]);
+            if (list.count && !err) for (NSString *ck in fresh) CacheWrite(ck, fresh[ck]);
+            [fresh removeAllObjects];
             [json removeAllObjects]; // libère les données brutes avant la suite
             list = GroupByQuality(list); // "Film (HD)" et "Film (4K)" deviennent une seule affiche
             Keyed(list);

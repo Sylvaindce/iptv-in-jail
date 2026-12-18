@@ -64,6 +64,7 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 
 **Pensé pour un petit iPad** (mini 2 / 3, 1 Go de RAM)
 - Affiches décodées à la taille d'affichage (ImageIO), cache mémoire de 40 Mo et cache disque de 200 Mo.
+- Listes (direct, films, séries) gardées sur disque 6 h (`Caches/lists`) : le lancement suivant n'attend plus le réseau. Tirer vers le bas force le rechargement.
 - Coins arrondis dessinés dans l'image plutôt qu'en `cornerRadius` + découpe sur chaque cellule.
 - Réponse Xtream lue **objet par objet** plutôt que décodée en entier.
 - Recherche sur un nom pré-calculé, taille de cellule fixe, catalogue de l'accueil calculé en tâche de fond.
@@ -115,7 +116,7 @@ Plusieurs sources peuvent coexister ; en changer recharge tous les onglets.
 - **Lire** : toucher une chaîne, ou ouvrir la fiche d'un film / d'une série puis *Lecture*.
 - **Choisir la qualité** : appui long sur une chaîne regroupée.
 - **Chercher** : tirer la liste vers le bas pour faire apparaître la barre de recherche.
-- **Rafraîchir** : tirer vers le bas (vide le cache de la source et recharge).
+- **Rafraîchir** : tirer vers le bas (ignore le cache mémoire et disque de la source et recharge).
 - **Reprendre** : depuis la rangée de l'accueil ou le bouton de la fiche.
 
 ---
