@@ -73,6 +73,7 @@ int main(void) {
         assert([fs[0].image.absoluteString isEqualToString:@"http://i/c.jpg"] && [fs[0].plot isEqualToString:@"Synopsis"] && fs[0].vodID == nil);
         NSDictionary *vi = ParseXtreamInfo(@{@"info": @{@"plot": @"P", @"rating": @8, @"backdrop_path": @[@"http://i/b.jpg"]}});
         assert([vi[@"plot"] isEqualToString:@"P"] && [vi[@"rating"] isEqualToString:@"8"] && [[vi[@"backdrop"] absoluteString] isEqualToString:@"http://i/b.jpg"]);
+        assert([ParseXtreamInfo(@{@"info": @{@"genre": @" Action, Drame \n"}})[@"genre"] isEqualToString:@"Action, Drame"] && ParseXtreamInfo(@{@"info": @{@"genre": @""}})[@"genre"] == nil);
         assert([ParseXtreamInfo(@{@"info": @{@"duration_secs": @5400}})[@"duration"] integerValue] == 5400);
         assert([ParseXtreamInfo(@{@"info": @{@"duration": @"01:30:00"}})[@"duration"] integerValue] == 5400 && ParseXtreamInfo(@{@"info": @{@"duration": @""}})[@"duration"] == nil);
         assert([[ParseXtreamInfo(@{@"info": @{@"youtube_trailer": @"dQw4w9WgXcQ"}})[@"trailer"] absoluteString] isEqualToString:@"https://www.youtube.com/watch?v=dQw4w9WgXcQ"]);

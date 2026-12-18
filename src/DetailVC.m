@@ -75,7 +75,7 @@ static const CGFloat kHeaderHeight = 390;
 @interface DetailHeader : UIView
 @property (nonatomic, strong) UIImageView *backdrop, *poster;
 @property (nonatomic, strong) UILabel *titleL, *meta, *plot;
-@property (nonatomic, copy) NSString *rating;
+@property (nonatomic, copy) NSString *rating, *genre;
 @property (nonatomic) NSInteger secs;
 @property (nonatomic, strong) UISegmentedControl *picker;
 @property (nonatomic, strong) UIButton *play, *restart, *trailer, *critic;
@@ -141,7 +141,9 @@ static const CGFloat kHeaderHeight = 390;
 - (void)fill:(Channel *)c {
     self.titleL.text = c.name;
     self.plot.text = c.plot;
-    [self setRating:c.rating secs:c.duration group:c.group];
+    self.rating = c.rating;
+    self.secs = c.duration;
+    [self showMeta:c.group];
     self.poster.backgroundColor = ColorForTitle(c.name);
     if (!c.image) return;
     __weak DetailHeader *w = self;
@@ -152,13 +154,12 @@ static const CGFloat kHeaderHeight = 390;
     });
 }
 
-// Note, durée et catégorie sur une ligne ; les infos arrivent en deux temps (liste, puis get_vod_info).
-- (void)setRating:(NSString *)r secs:(NSInteger)secs group:(NSString *)g {
-    self.rating = r;
-    self.secs = secs;
+// Note, durée, genre et catégorie sur une ligne ; les infos arrivent en deux temps (liste, puis get_vod_info / get_series_info).
+- (void)showMeta:(NSString *)g {
     NSMutableArray *parts = [NSMutableArray array];
-    if (RatingText(r)) [parts addObject:RatingText(r)];
-    if (secs > 0) [parts addObject:DurationText(secs)];
+    if (RatingText(self.rating)) [parts addObject:RatingText(self.rating)];
+    if (self.secs > 0) [parts addObject:DurationText(self.secs)];
+    if (self.genre.length) [parts addObject:self.genre];
     if (g.length) [parts addObject:g];
     self.meta.text = [parts componentsJoinedByString:@"  ·  "];
 }
@@ -166,8 +167,10 @@ static const CGFloat kHeaderHeight = 390;
 // `info` : voir ParseXtreamInfo.
 - (void)apply:(NSDictionary *)info group:(NSString *)g {
     if (info[@"plot"]) self.plot.text = info[@"plot"];
-    if (info[@"rating"] || info[@"duration"])
-        [self setRating:info[@"rating"] ?: self.rating secs:[info[@"duration"] integerValue] ?: self.secs group:g];
+    if (info[@"rating"]) self.rating = info[@"rating"];
+    if (info[@"duration"]) self.secs = [info[@"duration"] integerValue];
+    self.genre = info[@"genre"];
+    [self showMeta:g];
     self.trailer.hidden = !info[@"trailer"];
     NSURL *b = info[@"backdrop"];
     if (!b) { [self setNeedsLayout]; return; }

@@ -59,7 +59,7 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
   unique. Les films ont aussi un filtre par extension de fichier (mp4, mkv…), pratique pour tester un format.
 - **Fusion des versions** : « TF1 SD / HD / FHD » ou « Film (HD) / Film (4K) » forment une seule ligne ou affiche. Un appui long
   (ou un tap, pour un film ou une série) propose le choix de la version.
-- **Fiche film / série** : affiche, synopsis, note, durée, décor, boutons *Lecture* et *Depuis le début*. Pour une série, les épisodes
+- **Fiche film / série** : affiche, synopsis, note, durée, genre, décor, boutons *Lecture* et *Depuis le début*. Pour une série, les épisodes
   sont regroupés par saison, avec vignette, durée et synopsis quand le panel les fournit.
 
 **Lecture**
