@@ -89,6 +89,29 @@ static NSString *SafeURL(NSURL *u) {
 
 - (void)fail:(NSError *)e {
     if (self.presentedViewController) return;
+    [self showFailure:e];
+}
+
+// Message simple d'abord ; le détail technique est derrière un bouton (une alerte ne se déroule pas, on en ouvre une seconde).
+- (void)showFailure:(NSError *)e {
+    NSString *ext = self.channel.url.pathExtension.lowercaseString;
+    NSURL *v = VLCURL(self.channel.url);
+    BOOL vlc = [UIApplication.sharedApplication canOpenURL:v];
+    BOOL container = ext.length && ![@[@"mp4", @"m4v", @"mov", @"m3u8", @"ts"] containsObject:ext];
+    NSString *msg = container
+        ? [NSString stringWithFormat:@"Le format %@ n'est pas pris en charge par le lecteur intégré.%@", ext.uppercaseString, vlc ? @"" : @" Installez VLC pour lire cette vidéo."]
+        : @"Cette vidéo ne peut pas être lue. Le serveur n'a pas répondu ou le format n'est pas pris en charge.";
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Lecture impossible" message:msg preferredStyle:UIAlertControllerStyleAlert];
+    if (vlc)
+        [a addAction:[UIAlertAction actionWithTitle:@"Ouvrir dans VLC" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+            [UIApplication.sharedApplication openURL:v options:@{} completionHandler:nil];
+        }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Détails techniques" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { [self showDetails:e]; }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Fermer le lecteur" style:UIAlertActionStyleCancel handler:^(UIAlertAction *x) { [self dismissViewControllerAnimated:YES completion:nil]; }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)showDetails:(NSError *)e {
     NSMutableString *m = [NSMutableString stringWithFormat:@"%@\n(%@ %ld)", e.localizedDescription ?: @"Erreur inconnue", e.domain, (long)e.code];
     if (e.localizedFailureReason) [m appendFormat:@"\n%@", e.localizedFailureReason];
     NSError *u = e.userInfo[NSUnderlyingErrorKey];
@@ -96,14 +119,8 @@ static NSString *SafeURL(NSURL *u) {
     AVPlayerItemErrorLogEvent *ev = self.watched.errorLog.events.lastObject;
     if (ev) [m appendFormat:@"\nServeur : HTTP %ld %@", (long)ev.errorStatusCode, ev.errorComment ?: @""];
     [m appendFormat:@"\n\n%@", SafeURL(self.channel.url)];
-    [m appendString:@"\n\nSi le format est en cause (mkv, avi, HEVC), VLC le lit en général."];
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Lecture impossible" message:m preferredStyle:UIAlertControllerStyleAlert];
-    NSURL *v = VLCURL(self.channel.url);
-    if ([UIApplication.sharedApplication canOpenURL:v])
-        [a addAction:[UIAlertAction actionWithTitle:@"Ouvrir dans VLC" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
-            [UIApplication.sharedApplication openURL:v options:@{} completionHandler:nil];
-        }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Fermer le lecteur" style:UIAlertActionStyleCancel handler:^(UIAlertAction *x) { [self dismissViewControllerAnimated:YES completion:nil]; }]];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Détails techniques" message:m preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Retour" style:UIAlertActionStyleCancel handler:^(UIAlertAction *x) { [self showFailure:e]; }]];
     [self presentViewController:a animated:YES completion:nil];
 }
 
