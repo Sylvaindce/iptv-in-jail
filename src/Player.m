@@ -27,9 +27,9 @@ static BOOL IsNative(NSURL *u) {
     return !e.length || [@[@"mp4", @"m4v", @"mov", @"m3u8", @"ts"] containsObject:e];
 }
 
-static AVPlayerItem *ItemFor(Channel *ch) {
+static AVPlayerItem *ItemFor(Channel *ch, BOOL hls) {
     // Sans VLC, on tente la sortie HLS du panel pour un mkv/avi (non garanti selon le fournisseur).
-    NSURL *play = IsNative(ch.url) ? ch.url : [[ch.url URLByDeletingPathExtension] URLByAppendingPathExtension:@"m3u8"];
+    NSURL *play = !hls && IsNative(ch.url) ? ch.url : [[ch.url URLByDeletingPathExtension] URLByAppendingPathExtension:@"m3u8"];
     // Clé non documentée mais stable depuis iOS 5 : fait suivre le User-Agent aux requêtes HLS.
     return [AVPlayerItem playerItemWithAsset:[AVURLAsset URLAssetWithURL:play options:@{@"AVURLAssetHTTPHeaderFieldsKey": @{@"User-Agent": kUA}}]];
 }
@@ -38,6 +38,7 @@ static AVPlayerItem *ItemFor(Channel *ch) {
 @property (nonatomic, strong) Channel *channel;
 @property (nonatomic, copy) NSArray<Channel *> *queue;
 @property (nonatomic) NSInteger index;
+@property (nonatomic) BOOL hls; // déjà retenté en HLS pour cet élément
 @property (nonatomic, strong) id ticker;
 @property (nonatomic, strong) AVPlayerItem *watched;
 @end
@@ -76,7 +77,8 @@ static NSString *SafeURL(NSURL *u) {
     [a addAction:[UIAlertAction actionWithTitle:@"Lire" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
         self.index = i;
         self.channel = self.queue[i];
-        AVPlayerItem *item = ItemFor(self.channel);
+        self.hls = NO;
+        AVPlayerItem *item = ItemFor(self.channel, NO);
         [self watch:item];
         [self.player replaceCurrentItemWithPlayerItem:item];
         [self.player play];
@@ -93,6 +95,22 @@ static NSString *SafeURL(NSURL *u) {
 
 - (void)fail:(NSError *)e {
     if (self.presentedViewController) return;
+    // 509 = limite de connexions du fournisseur : AVPlayer en ouvre plusieurs sur un mp4, le HLS une seule à la fois. Un seul essai.
+    AVPlayerItemErrorLogEvent *ev = self.watched.errorLog.events.lastObject;
+    NSError *u = e.userInfo[NSUnderlyingErrorKey];
+    BOOL limit = ev.errorStatusCode == 509 || [u.localizedDescription containsString:@"509"];
+    if (limit && !self.hls && ![self.channel.url.pathExtension.lowercaseString isEqualToString:@"m3u8"]) {
+        self.hls = YES;
+        CMTime t = self.player.currentTime;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            AVPlayerItem *item = ItemFor(self.channel, YES);
+            [self watch:item];
+            [self.player replaceCurrentItemWithPlayerItem:item];
+            if (CMTIME_IS_NUMERIC(t) && CMTimeGetSeconds(t) > 0) [self.player seekToTime:t];
+            [self.player play];
+        });
+        return;
+    }
     [self showFailure:e];
 }
 
@@ -183,7 +201,7 @@ void PlayQueue(UIViewController *from, NSArray<Channel *> *queue, NSInteger i, B
     p.channel = ch;
     p.queue = queue;
     p.index = i;
-    AVPlayerItem *item = ItemFor(ch);
+    AVPlayerItem *item = ItemFor(ch, NO);
     [p watch:item];
     p.player = [AVPlayer playerWithPlayerItem:item];
     NSTimeInterval pos = resume ? ResumePosition(ch) : 0;
