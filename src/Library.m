@@ -65,6 +65,79 @@ static NSData *CacheRead(NSString *key) {
 
 static void CacheWrite(NSString *key, NSData *d) { [d writeToFile:CachePath(key) atomically:YES]; }
 
+// --- Programme en cours (get_short_epg), à la demande pour les cellules visibles. Thread principal uniquement. ---
+
+static const NSTimeInterval kEPGTTL = 300;
+static const NSInteger kEPGMax = 3; // beaucoup de fournisseurs limitent les connexions simultanées
+static NSCache<NSString *, NSDictionary *> *gEPG;                     // id -> @{text, at}
+static NSMutableArray<NSString *> *gEPGQueue;                         // en attente, le plus récent à la fin
+static NSMutableDictionary<NSString *, NSMutableArray *> *gEPGWaiters;
+static NSInteger gEPGRunning, gEPGGen;
+
+static void EPGSetup(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ gEPG = [NSCache new]; gEPGQueue = [NSMutableArray array]; gEPGWaiters = [NSMutableDictionary dictionary]; });
+}
+
+NSString *CachedEPG(NSString *eid) {
+    EPGSetup();
+    NSDictionary *e = [gEPG objectForKey:eid];
+    return e && -[e[@"at"] timeIntervalSinceNow] < kEPGTTL ? e[@"text"] : nil;
+}
+
+static void EPGPump(void) {
+    while (gEPGRunning < kEPGMax && gEPGQueue.count) {
+        NSString *eid = gEPGQueue.lastObject;
+        [gEPGQueue removeLastObject];
+        NSDictionary *src = CurrentSource();
+        NSURL *u = XtreamAPIURL(src[@"server"], src[@"user"], src[@"pass"], [NSString stringWithFormat:@"get_short_epg&stream_id=%ld&limit=4", (long)eid.integerValue]);
+        void (^finish)(NSString *, NSInteger) = ^(NSString *text, NSInteger gen) {
+            gEPGRunning--;
+            if (gen == gEPGGen) {
+                [gEPG setObject:@{@"text": text, @"at": NSDate.date} forKey:eid];
+                NSArray *ws = gEPGWaiters[eid];
+                [gEPGWaiters removeObjectForKey:eid];
+                for (void (^w)(NSString *) in ws) w(text);
+            }
+            EPGPump();
+        };
+        gEPGRunning++;
+        NSInteger gen = gEPGGen;
+        if (!u) { finish(@"", gen); return; }
+        [[Session() dataTaskWithURL:u completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+            NSDictionary *p = d && !e ? ParseXtreamEPG([NSJSONSerialization JSONObjectWithData:d options:0 error:nil], NSDate.date.timeIntervalSince1970) : nil;
+            NSString *text = @"";
+            if (p) {
+                NSTimeInterval stop = [p[@"stop"] doubleValue];
+                if (stop > 0) {
+                    NSDateFormatter *f = [NSDateFormatter new];
+                    f.dateFormat = @"HH:mm";
+                    text = [NSString stringWithFormat:@"%@ · jusqu'à %@", p[@"title"], [f stringFromDate:[NSDate dateWithTimeIntervalSince1970:stop]]];
+                } else text = p[@"title"];
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{ finish(text, gen); });
+        }] resume];
+    }
+}
+
+void LoadEPG(NSString *eid, void (^done)(NSString *)) {
+    EPGSetup();
+    if (!eid.length) return;
+    NSMutableArray *w = gEPGWaiters[eid];
+    if (w) { [w addObject:[done copy]]; return; } // déjà en file ou en cours
+    gEPGWaiters[eid] = [NSMutableArray arrayWithObject:[done copy]];
+    [gEPGQueue addObject:eid];
+    EPGPump();
+}
+
+void CancelEPG(NSString *eid) {
+    EPGSetup();
+    NSUInteger i = eid ? [gEPGQueue indexOfObject:eid] : NSNotFound;
+    if (i == NSNotFound) return; // déjà partie : la réponse remplira le cache
+    [gEPGQueue removeObjectAtIndex:i];
+    [gEPGWaiters removeObjectForKey:eid];
+}
+
 @interface Library ()
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSArray<Channel *> *> *lists;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSMutableArray *> *waiting; // type -> LibraryDone en attente
@@ -90,6 +163,9 @@ static void CacheWrite(NSString *key, NSData *d) { [d writeToFile:CachePath(key)
     self.gen++;
     [self.lists removeAllObjects];
     [self.waiting removeAllObjects];
+    EPGSetup();
+    gEPGGen++; // les réponses en vol de l'ancienne source sont ignorées
+    [gEPG removeAllObjects]; [gEPGQueue removeAllObjects]; [gEPGWaiters removeAllObjects];
     [NSNotificationCenter.defaultCenter postNotificationName:LibraryResetNotification object:nil];
 }
 

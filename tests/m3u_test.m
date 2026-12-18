@@ -121,6 +121,15 @@ int main(void) {
         assert(fv.count == 1 && [fv[0].name isEqualToString:@"Dune"] && fv[0].variants.count == 2 && fv[0].vodID == nil);
         assert([fv[0].image.absoluteString isEqualToString:@"http://i/d.jpg"] && fv[0].added == 9 && [fv[0].variants[1].vodID isEqualToString:@"2"]);
 
+        // EPG : titres en base64, émission en cours choisie par l'heure ; texte en clair accepté
+        NSDictionary *epg = @{@"epg_listings": @[
+            @{@"title": @"Sm91cm5hbA==", @"start_timestamp": @"100", @"stop_timestamp": @"200"},
+            @{@"title": @"TWV0ZW8=", @"start_timestamp": @"200", @"stop_timestamp": @"300"}]};
+        assert([ParseXtreamEPG(epg, 150)[@"title"] isEqualToString:@"Journal"] && [ParseXtreamEPG(epg, 150)[@"stop"] intValue] == 200);
+        assert([ParseXtreamEPG(epg, 250)[@"title"] isEqualToString:@"Meteo"]);
+        assert(ParseXtreamEPG(epg, 400) == nil && ParseXtreamEPG(@{@"epg_listings": @[]}, 1) == nil && ParseXtreamEPG(@"x", 1) == nil);
+        assert([ParseXtreamEPG(@{@"epg_listings": @[@{@"title": @"Le Journal"}]}, 1)[@"title"] isEqualToString:@"Le Journal"]);
+        assert([ParseXtream(@"live", st, ct, @"h", @"u", @"p")[0].epgID length] > 0);
         // Panel qui renvoie un dictionnaire au lieu d'un tableau
         assert(ParseXtream(@"live", @{@"0": st[0]}, @{@"0": ct[0]}, @"h", @"u", @"p").count == 1);
     }

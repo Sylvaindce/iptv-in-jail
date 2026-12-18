@@ -155,6 +155,7 @@ NSArray<Channel *> *ParseXtream(NSString *kind, id streams, id cats, NSString *s
         ch.plot = Str(s[@"plot"]);
         ch.added = Str(s[series ? @"last_modified" : @"added"]).integerValue;
         if (movie) ch.vodID = sid;
+        else if (!series) ch.epgID = sid;
         if (series) ch.seriesID = sid;
         else {
             NSString *ext = movie ? VODExt(Str(s[@"container_extension"])) : @"m3u8";
@@ -170,6 +171,25 @@ NSArray<Channel *> *ParseXtream(NSString *kind, id streams, id cats, NSString *s
     if (!list) return @[];
     for (id s in list) add(s);
     return out;
+}
+
+static NSString *Decode64(NSString *s) {
+    NSData *d = s.length ? [[NSData alloc] initWithBase64EncodedString:s options:0] : nil;
+    NSString *t = d ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : nil;
+    return t.length ? t : s; // pas du base64 valide : texte en clair
+}
+
+NSDictionary *ParseXtreamEPG(id json, NSTimeInterval now) {
+    NSArray *l = [json isKindOfClass:NSDictionary.class] ? json[@"epg_listings"] : nil;
+    if (![l isKindOfClass:NSArray.class]) return nil;
+    for (id e in l) {
+        if (![e isKindOfClass:NSDictionary.class]) continue;
+        NSString *title = Decode64(Str(e[@"title"]));
+        double start = Str(e[@"start_timestamp"]).doubleValue, stop = Str(e[@"stop_timestamp"]).doubleValue;
+        if (!title.length) continue;
+        if (stop > 0 ? (start <= now && now < stop) : start == 0) return @{@"title": title, @"stop": @(stop)};
+    }
+    return nil;
 }
 
 NSDictionary *ParseXtreamInfo(id json) {

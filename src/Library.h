@@ -22,5 +22,13 @@ typedef void (^LibraryDone)(NSArray<Channel *> *list, NSError *err);
 - (void)reset;
 @end
 
+// Programme en cours d'une chaîne Xtream (Channel.epgID), chargé à la demande. À appeler depuis le thread principal.
+// CachedEPG : texte déjà connu (@"" = pas de guide pour cette chaîne), nil si à charger.
+NSString *CachedEPG(NSString *epgID);
+// `done` reçoit le texte (@"" si rien). Au plus 3 requêtes à la fois, la plus récente d'abord.
+void LoadEPG(NSString *epgID, void (^done)(NSString *text));
+// Abandonne la demande si elle n'est pas encore partie (cellule sortie de l'écran).
+void CancelEPG(NSString *epgID);
+
 // Nom sans casse ni accents, pour la recherche (voir Channel.key).
 NSString *FoldedKey(NSString *name);

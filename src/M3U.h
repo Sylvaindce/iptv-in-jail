@@ -11,6 +11,7 @@
 @property (nonatomic, strong) NSURL *image;     // affiche / logo (stream_icon, cover, tvg-logo), nil si absent
 @property (nonatomic, copy) NSString *plot;     // synopsis (séries : fourni par la liste ; films : voir ParseXtreamInfo)
 @property (nonatomic, copy) NSString *rating;   // note brute du panel ("7.5"), peut valoir "0" ou nil
+@property (nonatomic, copy) NSString *epgID;    // chaîne Xtream : stream_id, sert à get_short_epg (nil pour M3U, films, séries)
 @property (nonatomic, copy) NSString *vodID;    // film Xtream : stream_id, sert à get_vod_info
 @property (nonatomic, copy) NSString *key;     // nom sans casse ni accents, pour la recherche (rempli par Library)
 @property (nonatomic) NSInteger added;          // film / série Xtream : date d'ajout (timestamp), 0 si inconnue
@@ -49,3 +50,7 @@ NSArray<Channel *> *ParseXtreamEpisodes(id info, NSString *server, NSString *use
 // `json` : réponse de get_vod_info ou get_series_info. Retourne @{plot, rating, backdrop (NSURL)} (clés absentes si vides),
 // ou nil si la réponse n'a pas de bloc "info".
 NSDictionary *ParseXtreamInfo(id json);
+
+// `json` : réponse de get_short_epg. Retourne @{title, stop (NSNumber, timestamp, 0 si inconnu)} pour l'émission en cours à `now`
+// (les titres sont en base64 chez Xtream, en clair chez certains panels), ou nil s'il n'y en a pas.
+NSDictionary *ParseXtreamEPG(id json, NSTimeInterval now);

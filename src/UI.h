@@ -21,6 +21,8 @@ NSURLSessionTask *LoadImage(NSURL *url, CGFloat maxPixel, BOOL poster, void (^do
 // Affiche (grille / rangée) ou, en mode compact, ligne de liste avec logo (chaînes en direct).
 @interface PosterCell : UICollectionViewCell
 - (void)configure:(Channel *)ch compact:(BOOL)compact;
+@property (nonatomic, copy) NSString *epgID; // chaîne affichée, pour savoir si une réponse EPG tardive est encore pour cette cellule
+- (void)showEPG:(NSString *)text;            // programme en cours à la place des badges ; texte vide : rien à changer
 @end
 
 // Hauteur d'une cellule affiche pour une largeur donnée.

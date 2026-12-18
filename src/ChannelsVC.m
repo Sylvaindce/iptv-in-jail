@@ -267,6 +267,27 @@ static NSArray<NSString *> *SortTitles(void) { return @[@"Catégories", @"Récen
     return h;
 }
 
+// Direct : programme en cours, demandé seulement pour les cellules visibles.
+- (void)collectionView:(UICollectionView *)cv willDisplayCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)ip {
+    if (![self live]) return;
+    Channel *ch = [self channelAt:ip];
+    NSString *eid = (ch.variants.firstObject ?: ch).epgID; // shortcut: la version la plus basse porte le guide ; si elle n'en a pas, rien ne s'affiche
+    PosterCell *c = (PosterCell *)cell;
+    c.epgID = eid;
+    if (!eid) return;
+    NSString *t = CachedEPG(eid);
+    if (t) { [c showEPG:t]; return; }
+    __weak PosterCell *w = c;
+    LoadEPG(eid, ^(NSString *text) { if ([w.epgID isEqualToString:eid]) [w showEPG:text]; });
+}
+
+- (void)collectionView:(UICollectionView *)cv didEndDisplayingCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)ip {
+    NSString *eid = [(PosterCell *)cell epgID];
+    if (!eid) return;
+    for (PosterCell *o in cv.visibleCells) if (o != cell && [o.epgID isEqualToString:eid]) return; // encore affichée ailleurs (ex. ★ Favoris)
+    CancelEPG(eid);
+}
+
 - (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {
     OpenChannel(self, [self channelAt:ip]);
 }

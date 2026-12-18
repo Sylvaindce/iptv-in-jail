@@ -220,8 +220,11 @@ CGFloat PosterHeight(CGFloat width) { return ceil(width * 1.5) + 56; }
     });
 }
 
+- (void)showEPG:(NSString *)text { if (text.length) self.sub.text = text; }
+
 - (void)prepareForReuse {
     [super prepareForReuse];
+    self.epgID = nil;
     [self.task cancel];
     self.task = nil;
     self.url = nil;

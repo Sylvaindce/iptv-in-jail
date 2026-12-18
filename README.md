@@ -40,7 +40,7 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 | Onglet | Contenu |
 |--------|---------|
 | **Accueil** | Bannière mise en avant, rangée « Reprendre la lecture », films et séries ajoutés récemment, puis une rangée par catégorie. Tirer pour rafraîchir. |
-| **Direct** | Chaînes en liste avec logo, groupées par catégorie. |
+| **Direct** | Chaînes en liste avec logo, groupées par catégorie. Sous Xtream, le programme en cours s'affiche sous le nom (guide `get_short_epg`, chargé pour les chaînes visibles ; absent si le fournisseur n'en a pas). |
 | **Films** | Grille d'affiches par catégorie. |
 | **Séries** | Grille d'affiches par catégorie. |
 | **Réglages** | Gestion des sources et choix du lecteur. |
