@@ -68,9 +68,26 @@ NSDictionary *CurrentSource(void) {
     if (!self.items.count && !self.prompted) { self.prompted = YES; [self add:self.navigationItem.rightBarButtonItems.firstObject]; }
 }
 
+// Pastille GitHub simplifiée (disque blanc, tête de chat sombre) : pas d'asset dans le dépôt.
+static UIImage *GitHubMark(void) {
+    CGFloat d = 28;
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(d, d), NO, 0);
+    [UIColor.whiteColor setFill];
+    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, d, d)] fill];
+    [UIColor.blackColor setFill];
+    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(6, 8, 16, 14)] fill];
+    UIBezierPath *ears = [UIBezierPath bezierPath];
+    [ears moveToPoint:CGPointMake(6.5, 14)]; [ears addLineToPoint:CGPointMake(7, 5)]; [ears addLineToPoint:CGPointMake(13, 9)];
+    [ears moveToPoint:CGPointMake(21.5, 14)]; [ears addLineToPoint:CGPointMake(21, 5)]; [ears addLineToPoint:CGPointMake(15, 9)];
+    [ears fill];
+    UIImage *i = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return i;
+}
+
 // Réglage du lecteur sous la liste des sources.
 - (void)addPlayerFooter {
-    UIView *f = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 96)];
+    UIView *f = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 160)];
     UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 16, 300, 22)];
     l.text = @"Lecteur de lecture";
     l.textColor = UIColor.lightGrayColor;
@@ -78,7 +95,18 @@ NSDictionary *CurrentSource(void) {
     p.frame = CGRectMake(16, 48, 320, 32);
     [f addSubview:l];
     [f addSubview:p];
+    UIButton *g = [UIButton buttonWithType:UIButtonTypeSystem];
+    g.frame = CGRectMake(16, 104, 320, 40);
+    g.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    [g setImage:[GitHubMark() imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal] forState:UIControlStateNormal];
+    [g setTitle:@"  Sylvaindce/iptv-in-jail" forState:UIControlStateNormal];
+    [g addTarget:self action:@selector(openGitHub) forControlEvents:UIControlEventTouchUpInside];
+    [f addSubview:g];
     self.tableView.tableFooterView = f;
+}
+
+- (void)openGitHub {
+    [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"https://github.com/Sylvaindce/iptv-in-jail"] options:@{} completionHandler:nil];
 }
 
 - (void)reload { self.items = Sources(); [self.tableView reloadData]; }
