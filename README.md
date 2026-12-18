@@ -25,6 +25,7 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 - [Lecteurs : intégré ou VLC](#lecteurs--intégré-ou-vlc)
 - [Dépannage](#dépannage)
 - [Compiler soi-même](#compiler-soi-même)
+- [Appels réseau](#appels-réseau)
 - [Architecture](#architecture)
 - [Tests et CI](#tests-et-ci)
 - [Limites connues](#limites-connues)
@@ -175,6 +176,32 @@ make package          # produit packages/com.sylvaindce.iptv-in-jail_<version>_i
 Puis installer le `.deb` sur l'appareil (`dpkg -i`, Filza, ou le dépôt apt).
 
 Les sources Objective-C sont dans `src/` ; tout nouveau fichier doit être ajouté à `iptv-in-jail_FILES` dans le `Makefile`.
+
+---
+
+## Appels réseau
+
+L'app ne contacte que le serveur de la source, les serveurs d'images, et ouvre quelques liens hors de l'app. Pas de télémétrie, pas de service tiers (ni IMDb ni TMDB).
+
+**Serveur IPTV de la source** (`player_api.php`, User-Agent VLC) :
+
+| Appel | Quand |
+|---|---|
+| `get_live_streams` + `get_live_categories` | Onglet Direct |
+| `get_vod_streams` + `get_vod_categories` | Films, Accueil |
+| `get_series` + `get_series_categories` | Séries, Accueil |
+| `get_vod_info&vod_id=N` | Fiche d'un film (synopsis, fond, bande-annonce) |
+| `get_series_info&series_id=N` | Fiche d'une série (épisodes, synopsis) |
+| `get_short_epg&stream_id=N&limit=4` | Direct : programme en cours des chaînes visibles (3 requêtes en parallèle au plus, cache 5 min, désactivable dans Paramètres) |
+| URL de la liste M3U | Source de type M3U (Direct seulement) |
+
+Les listes (flux et catégories) partent en parallèle et sont gardées 6 h sur disque ; tirer pour rafraîchir ignore ce cache.
+
+**Lecture** : le flux `/live/`, `/movie/` ou `/series/<user>/<pass>/<id>.<ext>` est lu par AVPlayer (un mkv ou avi sans VLC est réécrit en `.m3u8`). Le bouton « Détails » d'une erreur de lecture envoie une requête `Range: bytes=0-511` sur le flux, qui ouvre une connexion de plus.
+
+**Images** : affiches, logos et fonds viennent des URL données par le panel (4 connexions par hôte au plus, cache disque de 200 Mo).
+
+**Liens ouverts hors de l'app** : VLC (`vlc-x-callback://`), recherche SensCritique (`https://www.senscritique.com/search?query=<titre>`), bande-annonce YouTube fournie par le panel, page GitHub du projet.
 
 ---
 
