@@ -1,0 +1,9 @@
+Package: com.local.iptvpad
+Name: IPTV Pad
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Lecteur IPTV (playlists M3U) pour iPad sous iOS 12
+Maintainer: iptvpad
+Author: iptvpad
+Section: Multimedia
+Depends: firmware (>= 12.0)
