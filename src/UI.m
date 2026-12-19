@@ -108,10 +108,15 @@ static UIImage *RoundedPoster(CGImageRef cg, CGFloat h) {
     return r;
 }
 
+static NSMutableDictionary<NSURL *, NSDate *> *gFailed; // URL en échec -> date (thread principal) : un hôte d'images en panne ne bloque pas les 4 connexions à chaque défilement
+static const NSTimeInterval kFailedTTL = 600; // puis on réessaie (réseau revenu)
+
 NSURLSessionTask *LoadImage(NSURL *url, CGFloat maxPixel, BOOL poster, void (^done)(UIImage *)) {
     NSString *key = [NSString stringWithFormat:@"%@|%d|%d", url.absoluteString, (int)maxPixel, poster];
     UIImage *hit = [ImageCache() objectForKey:key];
     if (hit) { done(hit); return nil; }
+    NSDate *bad = gFailed[url];
+    if (bad && -bad.timeIntervalSinceNow < kFailedTTL) { done(nil); return nil; }
     NSURLSessionTask *t = [ImageSession() dataTaskWithURL:url completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
         UIImage *img = nil;
         CGImageSourceRef src = d ? CGImageSourceCreateWithData((__bridge CFDataRef)d, NULL) : NULL;
@@ -128,7 +133,13 @@ NSURLSessionTask *LoadImage(NSURL *url, CGFloat maxPixel, BOOL poster, void (^do
             }
             CFRelease(src);
         }
-        dispatch_async(dispatch_get_main_queue(), ^{ done(img); });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!img && e.code != NSURLErrorCancelled) { // une cellule réutilisée annule sa tâche : pas un échec
+                if (!gFailed) gFailed = [NSMutableDictionary dictionary];
+                gFailed[url] = NSDate.date;
+            }
+            done(img);
+        });
     }];
     [t resume];
     return t;
