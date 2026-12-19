@@ -8,6 +8,8 @@ accueil avec bannière et rangées, chaînes en direct, films, séries, reprise 
 Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) et distribuée en paquet `.deb`
 (`com.sylvaindce.iptv-in-jail`) via un dépôt Sileo / Zebra.
 
+**Version actuelle : 0.4.41**
+
 > Depuis la 0.4.11 l'identifiant du paquet est `com.sylvaindce.iptv-in-jail` (avant : `com.local.iptv-in-jail`). Sileo le voit comme un autre paquet :
 > désinstallez l'ancien, puis ressaisissez vos sources (les réglages étaient stockés sous l'ancien identifiant).
 
