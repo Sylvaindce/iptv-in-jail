@@ -112,6 +112,8 @@ iOS 13 et 14 ne sont pas visés (ni testés, ni construits spécialement).
 2. Installer le paquet **iptv-in-jail**. Le dépôt contient deux paquets de même nom ; le gestionnaire de paquets garde celui de son architecture (`iphoneos-arm` pour iOS 12, `iphoneos-arm64` pour un jailbreak rootless).
 3. Si l'icône n'apparaît pas, lancer `uicache` ou redémarrer le SpringBoard (le script `postinst` le fait normalement).
 
+**IPA** (sans jailbreak, ou pour TrollStore / AltStore / Sideloadly) : `https://sylvaindce.github.io/iptv-in-jail/iptv-in-jail.ipa`. C'est le même `.app` que celui du `.deb`, signé seulement par `ldid` (pas par Apple) : il faut un outil qui le signe ou l'installe (TrollStore ne demande rien de plus). Non testé sur appareil.
+
 Le dépôt est regénéré et publié sur GitHub Pages à chaque push sur `main`. Ouvert dans un navigateur, il affiche une page d'accueil (`pages/index.html`) avec l'adresse à copier. Pour recevoir une mise à jour, la version de
 `control` doit avoir été incrémentée.
 
@@ -268,9 +270,9 @@ Le fichier est un unique `main()` avec des `assert` : ajouter des cas dans `test
 
 La CI (`.github/workflows/build.yml`, à chaque push sur `main`) :
 1. exécute ces tests ;
-2. compile le `.deb` avec Theos ;
+2. compile les `.deb` (rootful et rootless) avec Theos, et un `.ipa` à partir du `.app` rootful ;
 3. génère le dépôt apt (`Packages`, `Release`) ;
-4. le déploie sur GitHub Pages.
+4. le déploie sur GitHub Pages (avec l'`.ipa`).
 
 ---
 

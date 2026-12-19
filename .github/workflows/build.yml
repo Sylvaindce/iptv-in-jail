@@ -28,6 +28,10 @@ jobs:
           make package
           mkdir -p site/debs
           cp packages/*_iphoneos-arm.deb site/debs/
+          # IPA : le même .app que dans le .deb (non signé par Apple : TrollStore, AltStore, Sideloadly...)
+          mkdir Payload && cp -R .theos/_/Applications/iptv-in-jail.app Payload/
+          zip -qry site/iptv-in-jail.ipa Payload
+          rm -rf Payload
 
       # Jailbreaks rootless (iOS 15 à 17) : tout s'installe sous /var/jb et l'architecture est iphoneos-arm64.
       - name: Compiler le .deb (rootless, iOS 15 à 17)
