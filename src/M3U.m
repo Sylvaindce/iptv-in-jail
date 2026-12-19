@@ -392,11 +392,13 @@ NSArray<Channel *> *ParseXtreamEpisodes(id info, NSString *server, NSString *use
 // shortcut: seuls les tags ASCII courants sont reconnus (pas les exposants ᴴᴰ), à étendre au besoin.
 static NSInteger Quality(NSString *name, NSString **base) {
     static NSRegularExpression *tags, *empty;
+    static NSPredicate *nonEmpty; // appelé pour chaque chaîne : tout est préparé une seule fois
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         tags = [NSRegularExpression regularExpressionWithPattern:@"\\b(?:UHD|4K|2160P?|FHD|FULL ?HD|1080[PI]?|HD|720P?|SD|576[PI]?|480[PI]?|LQ|HEVC|H\\.?26[45]|[56]0 ?FPS)\\b"
                                                          options:NSRegularExpressionCaseInsensitive error:nil];
         empty = [NSRegularExpression regularExpressionWithPattern:@"[\\(\\[\\{]\\s*[\\)\\]\\}]" options:0 error:nil];
+        nonEmpty = [NSPredicate predicateWithFormat:@"length > 0"];
     });
     NSRange all = NSMakeRange(0, name.length);
     NSInteger rank = 0;
@@ -410,9 +412,6 @@ static NSInteger Quality(NSString *name, NSString **base) {
     }
     NSString *b = [tags stringByReplacingMatchesInString:name options:0 range:all withTemplate:@" "];
     b = [empty stringByReplacingMatchesInString:b options:0 range:NSMakeRange(0, b.length) withTemplate:@" "];
-    static NSPredicate *nonEmpty; // appelé pour chaque chaîne : on ne ré-analyse pas le format à chaque fois
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ nonEmpty = [NSPredicate predicateWithFormat:@"length > 0"]; });
     b = [[[b componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] filteredArrayUsingPredicate:nonEmpty] componentsJoinedByString:@" "];
     *base = [b stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" -|:/"]];
     return rank ?: 1;
