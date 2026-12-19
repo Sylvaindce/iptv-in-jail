@@ -70,7 +70,7 @@ static NSArray<NSArray<Channel *> *> *Seasons(NSArray<Channel *> *eps) {
 
 #pragma mark - En-tête
 
-static const CGFloat kPosterW_ = 200, kPosterH_ = 300; // affiche de la fiche (2:3)
+static const CGFloat kFichePosterW = 200, kFichePosterH = 300; // affiche de la fiche (2:3)
 static const CGFloat kHeaderHeight = 420; // hauteur de départ, ajustée ensuite par DetailVC (-viewDidLayoutSubviews) selon `fitHeight`
 
 @interface DetailHeader : UIView
@@ -123,9 +123,9 @@ static const CGFloat kHeaderHeight = 420; // hauteur de départ, ajustée ensuit
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat x = 24 + kPosterW_ + 20, tw = MAX(self.bounds.size.width - x - 24, 100), y = 24;
+    CGFloat x = 24 + kFichePosterW + 20, tw = MAX(self.bounds.size.width - x - 24, 100), y = 24;
     self.backdrop.frame = self.bounds;
-    self.poster.frame = CGRectMake(24, 24, kPosterW_, kPosterH_);
+    self.poster.frame = CGRectMake(24, 24, kFichePosterW, kFichePosterH);
     CGFloat th = [self.titleL sizeThatFits:CGSizeMake(tw, CGFLOAT_MAX)].height;
     self.titleL.frame = CGRectMake(x, y, tw, th);
     y += th + 4;
@@ -145,7 +145,7 @@ static const CGFloat kHeaderHeight = 420; // hauteur de départ, ajustée ensuit
     self.trailer.frame = CGRectMake(x, y, [self.trailer intrinsicContentSize].width, 38);
     CGFloat cx = self.trailer.hidden ? x : CGRectGetMaxX(self.trailer.frame) + 12;
     self.critic.frame = CGRectMake(cx, y, [self.critic intrinsicContentSize].width, 38);
-    self.fitHeight = MAX(24 + kPosterH_, CGRectGetMaxY(self.critic.frame)) + 24; // bas de l'affiche ou du dernier bouton
+    self.fitHeight = MAX(24 + kFichePosterH, CGRectGetMaxY(self.critic.frame)) + 24; // bas de l'affiche ou du dernier bouton
 }
 
 - (void)fill:(Channel *)c {

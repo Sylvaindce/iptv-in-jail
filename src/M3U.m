@@ -410,7 +410,9 @@ static NSInteger Quality(NSString *name, NSString **base) {
     }
     NSString *b = [tags stringByReplacingMatchesInString:name options:0 range:all withTemplate:@" "];
     b = [empty stringByReplacingMatchesInString:b options:0 range:NSMakeRange(0, b.length) withTemplate:@" "];
-    NSPredicate *nonEmpty = [NSPredicate predicateWithFormat:@"length > 0"];
+    static NSPredicate *nonEmpty; // appelé pour chaque chaîne : on ne ré-analyse pas le format à chaque fois
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ nonEmpty = [NSPredicate predicateWithFormat:@"length > 0"]; });
     b = [[[b componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] filteredArrayUsingPredicate:nonEmpty] componentsJoinedByString:@" "];
     *base = [b stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" -|:/"]];
     return rank ?: 1;

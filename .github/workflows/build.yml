@@ -4,16 +4,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
 jobs:
   build:
     runs-on: macos-15
+    permissions:
+      contents: read # ce job compile du code tiers (Theos, brew) : aucun droit d'écriture
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (SHA figé : à changer à la main pour mettre à jour)
 
       - name: Test du parseur M3U
         run: clang -fobjc-arc -framework Foundation tests/m3u_test.m src/M3U.m src/History.m -o /tmp/m3u_test && /tmp/m3u_test
@@ -50,16 +47,19 @@ jobs:
           cp ../pages/index.html ../assets/logo.png .  # page d'accueil quand on ouvre l'URL du dépôt dans un navigateur
           printf 'Origin: iptv-in-jail\nLabel: iptv-in-jail\nSuite: stable\nVersion: 1.0\nCodename: ios\nArchitectures: iphoneos-arm iphoneos-arm64\nComponents: main\nDescription: Depot iptv-in-jail (iOS 12, et iOS 15 à 17 rootless)\n' > Release
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: site
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.d.outputs.page_url }}
     steps:
       - id: d
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

@@ -11,10 +11,17 @@ static NSUserDefaults *Defaults(void) { return NSUserDefaults.standardUserDefaul
 // Seul le schéma Xtream (/<type>/<user>/<pass>/<id numérique>.<ext>) est réduit : une URL M3U comme /live/bbc/hd/index.m3u8 garde son chemin, sinon deux chaînes auraient la même clé.
 NSString *MediaKey(NSString *url) {
     if (!url) return nil;
-    static NSRegularExpression *re; // compilée une fois : appelée pour chaque cellule affichée
+    static NSRegularExpression *re;
+    static NSCache *memo; // appelée par chaque cellule, par chaque chaîne du direct (10 à 30 000) et par chaque entrée d'historique : la regex ne tourne qu'une fois par URL
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ re = [NSRegularExpression regularExpressionWithPattern:@"/(live|movie|series)/[^/]+/[^/]+/(\\d+\\.[A-Za-z0-9]+)$" options:0 error:nil]; });
-    return [re stringByReplacingMatchesInString:url options:0 range:NSMakeRange(0, url.length) withTemplate:@"/$1/$2"];
+    dispatch_once(&once, ^{
+        re = [NSRegularExpression regularExpressionWithPattern:@"/(live|movie|series)/[^/]+/[^/]+/(\\d+\\.[A-Za-z0-9]+)$" options:0 error:nil];
+        memo = [NSCache new];
+        memo.countLimit = 40000;
+    });
+    NSString *k = [memo objectForKey:url];
+    if (!k) { k = [re stringByReplacingMatchesInString:url options:0 range:NSMakeRange(0, url.length) withTemplate:@"/$1/$2"]; [memo setObject:k forKey:url]; }
+    return k;
 }
 
 // Les entrées de l'historique gardent l'URL complète (la rangée "Reprendre" doit pouvoir la lire) ; on les compare par clé.
