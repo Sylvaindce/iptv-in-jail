@@ -70,7 +70,8 @@ static NSArray<NSArray<Channel *> *> *Seasons(NSArray<Channel *> *eps) {
 
 #pragma mark - En-tête
 
-static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuite par DetailVC (-viewDidLayoutSubviews) selon `fitHeight`
+static const CGFloat kPosterW_ = 200, kPosterH_ = 300; // affiche de la fiche (2:3)
+static const CGFloat kHeaderHeight = 420; // hauteur de départ, ajustée ensuite par DetailVC (-viewDidLayoutSubviews) selon `fitHeight`
 
 @interface DetailHeader : UIView
 @property (nonatomic, strong) UIImageView *backdrop, *poster;
@@ -95,7 +96,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
         _poster.contentMode = UIViewContentModeScaleAspectFill;
         _poster.layer.cornerRadius = 6; // fond seulement (pas de clipsToBounds) : l'image est déjà arrondie
         _titleL = [UILabel new];
-        _titleL.font = [UIFont boldSystemFontOfSize:24];
+        _titleL.font = [UIFont boldSystemFontOfSize:28];
         _titleL.textColor = UIColor.whiteColor;
         _titleL.numberOfLines = 2;
         _meta = [UILabel new];
@@ -104,7 +105,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
         _plot = [UILabel new];
         _plot.font = [UIFont systemFontOfSize:15];
         _plot.textColor = [UIColor colorWithWhite:0.85 alpha:1];
-        _plot.numberOfLines = 6;
+        _plot.numberOfLines = 8;
         _credits = [UILabel new];
         _credits.font = [UIFont systemFontOfSize:13];
         _credits.textColor = UIColor.lightGrayColor;
@@ -122,9 +123,9 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat x = 24 + 180 + 20, tw = MAX(self.bounds.size.width - x - 24, 100), y = 24;
+    CGFloat x = 24 + kPosterW_ + 20, tw = MAX(self.bounds.size.width - x - 24, 100), y = 24;
     self.backdrop.frame = self.bounds;
-    self.poster.frame = CGRectMake(24, 24, 180, 270);
+    self.poster.frame = CGRectMake(24, 24, kPosterW_, kPosterH_);
     CGFloat th = [self.titleL sizeThatFits:CGSizeMake(tw, CGFLOAT_MAX)].height;
     self.titleL.frame = CGRectMake(x, y, tw, th);
     y += th + 4;
@@ -144,7 +145,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
     self.trailer.frame = CGRectMake(x, y, [self.trailer intrinsicContentSize].width, 38);
     CGFloat cx = self.trailer.hidden ? x : CGRectGetMaxX(self.trailer.frame) + 12;
     self.critic.frame = CGRectMake(cx, y, [self.critic intrinsicContentSize].width, 38);
-    self.fitHeight = MAX(24 + 270, CGRectGetMaxY(self.critic.frame)) + 24; // bas de l'affiche ou du dernier bouton
+    self.fitHeight = MAX(24 + kPosterH_, CGRectGetMaxY(self.critic.frame)) + 24; // bas de l'affiche ou du dernier bouton
 }
 
 - (void)fill:(Channel *)c {
@@ -213,6 +214,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
 @property (nonatomic, strong) NSURL *trailerURL;
 @property (nonatomic, copy) NSArray<NSArray<Channel *> *> *seasons;
 @property (nonatomic, strong) NSMutableSet<NSString *> *collapsed; // saisons réduites, par titre ("Saison 2")
+@property (nonatomic, strong) RowCell *similarRow; // film : rangée "même catégorie" en pied de table
 @property (nonatomic, strong) NSURLSession *tmdb; // éphémère (pas de cache disque : la clé est dans l'URL), 3 connexions, annulée au départ de l'écran
 @end
 
@@ -255,7 +257,38 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
     UIBarButtonItem *fav = [[UIBarButtonItem alloc] initWithTitle:nil style:UIBarButtonItemStylePlain target:self action:@selector(toggleFav)];
     self.navigationItem.rightBarButtonItems = [self isSeries] ? @[fav] : @[fav, [[UIBarButtonItem alloc] initWithTitle:nil style:UIBarButtonItemStylePlain target:self action:@selector(toggleSeen)]];
     [self updateFav];
+    if (![self isSeries]) [self showSimilar];
     [self fetch];
+}
+
+// Film : les autres films de sa catégorie, lus dans la liste déjà chargée (aucun appel réseau). Rien si la liste n'est pas en mémoire.
+// shortcut: 30 premiers dans l'ordre de la liste, pas de tri par pertinence ; la liste est parcourue sur le thread principal (quelques ms pour des dizaines de milliers de titres).
+- (void)showSimilar {
+    NSArray<Channel *> *all = [Library.shared cached:@"movie"];
+    NSString *vod = self.ch.vodID;
+    BOOL (^mine)(Channel *) = ^BOOL(Channel *c) {
+        if ([c.vodID isEqualToString:vod]) return YES;
+        for (Channel *v in c.variants) if ([v.vodID isEqualToString:vod]) return YES;
+        return NO;
+    };
+    NSString *g = self.ch.group; // vide quand on vient de la rangée "Reprendre" : on la retrouve dans la liste
+    if (!g.length) for (Channel *c in all) if (mine(c)) { g = c.group; break; }
+    if (!g.length) return;
+    NSMutableArray<Channel *> *out = [NSMutableArray array];
+    for (Channel *c in all) {
+        if (out.count >= 30) break;
+        if ([c.group isEqualToString:g] && !mine(c)) [out addObject:c];
+    }
+    if (!out.count) return;
+    RowCell *row = [[RowCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    row.frame = CGRectMake(0, 0, self.tableView.bounds.size.width, kRowTop + PosterHeight(kPosterW) + 24);
+    row.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    row.head.text = [NSString stringWithFormat:@"Dans la catégorie « %@ »", g];
+    row.items = out;
+    __weak DetailVC *w = self;
+    row.onSelect = ^(Channel *ch) { OpenChannel(w, ch); };
+    self.similarRow = row;
+    self.tableView.tableFooterView = row;
 }
 
 // L'en-tête est placé à la main : la table ne le remesure pas, il faut lui réassigner un cadre à la bonne hauteur.
@@ -274,6 +307,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
     [super viewWillAppear:animated];
     [self refreshResume];
     [self updateFav];
+    self.similarRow.items = self.similarRow.items; // progression et coches remises à jour
     [self.tableView reloadData];
 }
 

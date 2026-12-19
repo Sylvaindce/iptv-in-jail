@@ -252,6 +252,60 @@ CGFloat PosterHeight(CGFloat width) { return ceil(width * 1.5) + 56; }
 
 @end
 
+@implementation RowCell
+
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)rid {
+    if ((self = [super initWithStyle:style reuseIdentifier:rid])) {
+        self.backgroundColor = UIColor.clearColor;
+        self.selectionStyle = UITableViewCellSelectionStyleNone;
+        _head = [UILabel new];
+        _head.font = [UIFont boldSystemFontOfSize:18];
+        _head.textColor = UIColor.whiteColor;
+        UICollectionViewFlowLayout *l = [UICollectionViewFlowLayout new];
+        l.scrollDirection = UICollectionViewScrollDirectionHorizontal;
+        l.itemSize = CGSizeMake(kPosterW, PosterHeight(kPosterW));
+        l.minimumLineSpacing = 12;
+        l.sectionInset = UIEdgeInsetsMake(0, 24, 0, 24);
+        _cv = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:l];
+        _cv.backgroundColor = UIColor.clearColor;
+        _cv.showsHorizontalScrollIndicator = NO;
+        _cv.dataSource = self;
+        _cv.delegate = self;
+        [_cv registerClass:PosterCell.class forCellWithReuseIdentifier:@"p"];
+        [self.contentView addSubview:_head];
+        [self.contentView addSubview:_cv];
+    }
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.contentView.bounds.size.width;
+    self.head.frame = CGRectMake(24, 8, w - 48, 26);
+    self.cv.frame = CGRectMake(0, kRowTop, w, PosterHeight(kPosterW));
+}
+
+- (void)setItems:(NSArray<Channel *> *)items {
+    if (_items == items) { [self.cv reloadItemsAtIndexPaths:self.cv.indexPathsForVisibleItems]; return; } // mêmes données (liste immuable en cache) : position de défilement gardée, progression et coches remises à jour
+    _items = [items copy];
+    [self.cv reloadData];
+    self.cv.contentOffset = CGPointZero;
+}
+
+- (NSInteger)collectionView:(UICollectionView *)cv numberOfItemsInSection:(NSInteger)s { return self.items.count; }
+
+- (UICollectionViewCell *)collectionView:(UICollectionView *)cv cellForItemAtIndexPath:(NSIndexPath *)ip {
+    PosterCell *c = [cv dequeueReusableCellWithReuseIdentifier:@"p" forIndexPath:ip];
+    [c configure:self.items[ip.item] compact:NO];
+    return c;
+}
+
+- (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {
+    if (self.onSelect) self.onSelect(self.items[ip.item]);
+}
+
+@end
+
 @implementation SectionHeader
 - (instancetype)initWithFrame:(CGRect)f {
     if ((self = [super initWithFrame:f])) {

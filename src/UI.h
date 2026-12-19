@@ -28,6 +28,16 @@ NSURLSessionTask *LoadImage(NSURL *url, CGFloat maxPixel, BOOL poster, void (^do
 // Hauteur d'une cellule affiche pour une largeur donnée.
 CGFloat PosterHeight(CGFloat width);
 
+// Rangée horizontale d'affiches (accueil, "même catégorie" d'une fiche film).
+static const CGFloat kPosterW = 130;
+static const CGFloat kRowTop = 38;
+@interface RowCell : UITableViewCell <UICollectionViewDataSource, UICollectionViewDelegate>
+@property (nonatomic, strong) UILabel *head;
+@property (nonatomic, strong) UICollectionView *cv;
+@property (nonatomic, copy) NSArray<Channel *> *items;
+@property (nonatomic, copy) void (^onSelect)(Channel *);
+@end
+
 @interface SectionHeader : UICollectionReusableView
 @property (nonatomic, strong) UILabel *label;
 @property (nonatomic, copy) void (^onTap)(void); // toucher l'en-tête (réduire / déplier la section)

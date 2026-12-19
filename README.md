@@ -59,7 +59,7 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
   unique. Les films ont aussi un filtre par extension de fichier (mp4, mkv…), pratique pour tester un format.
 - **Fusion des versions** : « TF1 SD / HD / FHD » ou « Film (HD) / Film (4K) » forment une seule ligne ou affiche. Un appui long
   (ou un tap, pour un film ou une série) propose le choix de la version.
-- **Fiche film / série** : affiche, synopsis, année, note, durée, genre, réalisateur et distribution (si le panel les donne), décor, boutons *Lecture* (ou *Recommencer* et *Reprendre la lecture* si une lecture est entamée ; pour une série, seul *Reprendre la lecture* apparaît, quand un épisode est entamé). Pour une série, les épisodes
+- **Fiche film / série** : affiche, synopsis, année, note, durée, genre, réalisateur et distribution (si le panel les donne), décor, boutons *Lecture* (ou *Recommencer* et *Reprendre la lecture* si une lecture est entamée ; pour une série, seul *Reprendre la lecture* apparaît, quand un épisode est entamé). Une fiche film se termine par une rangée des autres films de sa catégorie. Pour une série, les épisodes
   sont regroupés par saison (toucher le titre d'une saison la réduit ou la déplie ; à l'ouverture, seule reste dépliée la saison de l'épisode en cours de lecture, sinon la première), avec vignette, durée, date de diffusion, note et synopsis quand le panel les fournit (le nom de la série et la
   qualité répétés devant chaque titre sont retirés). Avec une clé API **TMDB** saisie dans Paramètres (facultative, gratuite sur themoviedb.org),
   les synopsis, vignettes et durées manquants des épisodes, et le synopsis, la durée et le genre manquants d'un film, sont complétés depuis TMDB
