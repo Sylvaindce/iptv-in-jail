@@ -139,8 +139,8 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
     self.picker.frame = CGRectMake(x, y, MIN(tw, 300), 30);
     y += 42;
     self.play.frame = CGRectMake(x, y, [self.play intrinsicContentSize].width, 38);
-    self.resumeBtn.frame = CGRectMake(CGRectGetMaxX(self.play.frame) + 12, y, [self.resumeBtn intrinsicContentSize].width, 38);
-    if (!self.play.hidden) y += 46; // série : la rangée des boutons de lecture est libre
+    self.resumeBtn.frame = CGRectMake(self.play.hidden ? x : CGRectGetMaxX(self.play.frame) + 12, y, [self.resumeBtn intrinsicContentSize].width, 38);
+    if (!self.play.hidden || !self.resumeBtn.hidden) y += 46; // série sans lecture entamée : la rangée des boutons est libre
     self.trailer.frame = CGRectMake(x, y, [self.trailer intrinsicContentSize].width, 38);
     CGFloat cx = self.trailer.hidden ? x : CGRectGetMaxX(self.trailer.frame) + 12;
     self.critic.frame = CGRectMake(cx, y, [self.critic intrinsicContentSize].width, 38);
@@ -194,12 +194,12 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
     [self setNeedsLayout];
 }
 
-// Série : pas de bouton, les épisodes sont dessous.
+// Film : Lecture, ou Recommencer + Reprendre la lecture. Série : seulement Reprendre la lecture (les épisodes sont dessous), si un épisode est entamé.
 - (void)setResume:(NSTimeInterval)pos series:(BOOL)series {
-    self.play.hidden = self.resumeBtn.hidden = series;
-    [self.play setTitle:pos > 0 ? @"▶  Recommencer" : @"▶  Lecture" forState:UIControlStateNormal]; // à côté : "Reprendre la lecture" (la position est dans la liste des épisodes et la rangée Reprendre)
+    self.play.hidden = series;
+    [self.play setTitle:pos > 0 ? @"▶  Recommencer" : @"▶  Lecture" forState:UIControlStateNormal];
     [self.play sizeToFit];
-    self.resumeBtn.hidden = series || pos <= 0;
+    self.resumeBtn.hidden = pos <= 0;
     [self setNeedsLayout];
 }
 
@@ -212,6 +212,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
 @property (nonatomic, strong) DetailHeader *head;
 @property (nonatomic, strong) NSURL *trailerURL;
 @property (nonatomic, copy) NSArray<NSArray<Channel *> *> *seasons;
+@property (nonatomic, strong) NSMutableSet<NSString *> *collapsed; // saisons réduites, par titre ("Saison 2")
 @property (nonatomic, strong) NSURLSession *tmdb; // éphémère (pas de cache disque : la clé est dans l'URL), 3 connexions, annulée au départ de l'écran
 @end
 
@@ -220,6 +221,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
 - (instancetype)initWithChannel:(Channel *)ch {
     if ((self = [super initWithStyle:UITableViewStylePlain])) {
         _ch = ch;
+        _collapsed = [NSMutableSet set];
         self.title = ch.name;
     }
     return self;
@@ -270,7 +272,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
 // Au retour du lecteur : la position de reprise a changé.
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    [self.head setResume:ResumePosition(self.ch) series:[self isSeries]];
+    [self refreshResume];
     [self updateFav];
     [self.tableView reloadData];
 }
@@ -279,10 +281,23 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
     self.navigationItem.rightBarButtonItems[0].title = IsFavorite(self.ch) ? @"★ Favori" : @"☆ Favori";
     if (![self isSeries]) self.navigationItem.rightBarButtonItems[1].title = IsWatched(self.ch) ? @"✓ Vu" : @"Marquer vu";
 }
-- (void)toggleSeen { SetWatched(self.ch, !IsWatched(self.ch)); [self updateFav]; [self.head setResume:ResumePosition(self.ch) series:[self isSeries]]; }
+- (void)toggleSeen { SetWatched(self.ch, !IsWatched(self.ch)); [self updateFav]; [self refreshResume]; }
 - (void)toggleFav { ToggleFavorite(self.ch); [self updateFav]; }
 
-- (void)playResume { PlayChannel(self, self.ch, YES); }
+// Série : l'épisode entamé (la position de reprise sert de marque), nil s'il n'y en a pas.
+- (Channel *)resumeEpisode {
+    for (NSArray<Channel *> *season in self.seasons) for (Channel *e in season) if (ResumePosition(e) > 0) return e;
+    return nil;
+}
+
+- (void)refreshResume {
+    [self.head setResume:[self isSeries] ? ResumePosition([self resumeEpisode]) : ResumePosition(self.ch) series:[self isSeries]];
+}
+
+- (void)playResume {
+    Channel *e = [self isSeries] ? [self resumeEpisode] : self.ch;
+    if (e && [self isSeries]) [self playEpisode:e]; else PlayChannel(self, e, YES);
+}
 - (void)playFromStart { PlayChannel(self, self.ch, NO); }
 
 - (void)setMessage:(NSString *)m {
@@ -316,6 +331,8 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
             if (series) {
                 for (Channel *ep in eps) ep.series = self.ch;
                 self.seasons = Seasons(eps);
+                [self foldSeasons];
+                [self refreshResume];
                 [self setMessage:eps.count ? nil : (err.localizedDescription ?: @"Aucun épisode trouvé pour cette série.")];
                 [self.tableView reloadData];
             }
@@ -374,12 +391,38 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return self.seasons.count; }
 
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return self.seasons[s].count; }
+- (NSString *)seasonTitle:(NSInteger)s { return self.seasons[s].firstObject.group; }
 
-- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return self.seasons[s].firstObject.group; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return [self.collapsed containsObject:[self seasonTitle:s]] ? 0 : self.seasons[s].count; }
+
+- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s {
+    return [NSString stringWithFormat:@"%@  %@  (%lu)", [self.collapsed containsObject:[self seasonTitle:s]] ? @"▸" : @"▾", [self seasonTitle:s], (unsigned long)self.seasons[s].count];
+}
+
+// À l'ouverture : seules restent dépliées les saisons d'un épisode de l'historique, sinon la première (hors saison 0, les bonus).
+- (void)foldSeasons {
+    NSMutableSet<NSString *> *open = [NSMutableSet set];
+    for (NSArray<Channel *> *season in self.seasons)
+        for (Channel *e in season) if (ResumePosition(e) > 0) { [open addObject:season.firstObject.group]; break; }
+    if (!open.count) for (NSArray<Channel *> *season in self.seasons) if (season.firstObject.season > 0) { [open addObject:season.firstObject.group]; break; }
+    if (!open.count && self.seasons.count) [open addObject:self.seasons[0].firstObject.group];
+    [self.collapsed removeAllObjects];
+    for (NSArray<Channel *> *season in self.seasons) if (![open containsObject:season.firstObject.group]) [self.collapsed addObject:season.firstObject.group];
+}
+
+// Toucher l'en-tête d'une saison la réduit ou la déplie.
+- (void)toggleSeason:(UITapGestureRecognizer *)g {
+    NSInteger s = g.view.tag - 1;
+    if (s < 0 || s >= (NSInteger)self.seasons.count) return;
+    NSString *title = [self seasonTitle:s];
+    if ([self.collapsed containsObject:title]) [self.collapsed removeObject:title]; else [self.collapsed addObject:title];
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:s] withRowAnimation:UITableViewRowAnimationNone];
+}
 
 - (void)tableView:(UITableView *)t willDisplayHeaderView:(UIView *)v forSection:(NSInteger)s {
     UITableViewHeaderFooterView *h = (UITableViewHeaderFooterView *)v;
+    h.tag = s + 1; // la vue est réutilisée : le numéro de saison suit
+    if (!h.gestureRecognizers.count) [h addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleSeason:)]];
     h.textLabel.textColor = UIColor.whiteColor;
     h.contentView.backgroundColor = [UIColor colorWithWhite:0.12 alpha:1];
 }
@@ -414,15 +457,16 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
     return c;
 }
 
+// Tous les épisodes dans l'ordre : le lecteur propose le suivant.
+- (void)playEpisode:(Channel *)e {
+    NSMutableArray *all = [NSMutableArray array];
+    for (NSArray<Channel *> *season in self.seasons) [all addObjectsFromArray:season];
+    PlayQueue(self, all, [all indexOfObject:e], YES);
+}
+
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [t deselectRowAtIndexPath:ip animated:YES];
-    NSMutableArray *all = [NSMutableArray array]; // tous les épisodes dans l'ordre : le lecteur propose le suivant
-    NSInteger idx = 0;
-    for (NSInteger s = 0; s < (NSInteger)self.seasons.count; s++) {
-        if (s == ip.section) idx = all.count + ip.row;
-        [all addObjectsFromArray:self.seasons[s]];
-    }
-    PlayQueue(self, all, idx, YES);
+    [self playEpisode:self.seasons[ip.section][ip.row]];
 }
 
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)t trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
