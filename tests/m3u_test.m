@@ -116,8 +116,6 @@ int main(void) {
             @{@"id": @"2", @"season": @1, @"episode_num": @2, @"title": @"Sans motif", @"info": @[]}]}}, @"h", @"u", @"p");
         assert([ep2[0].name isEqualToString:@"1. Fitoussi"] && [ep2[1].name isEqualToString:@"2. Sans motif"]);
         assert([ep2[0].aired isEqualToString:@"16/10/2023"] && [ep2[0].rating isEqualToString:@"8"] && ep2[0].season == 1 && ep2[0].episode == 1 && ep2[1].aired == nil);
-        NSDictionary *sp = ParseXtreamSeasons(@{@"seasons": @[@{@"season_number": @1, @"overview": @" Résumé "}, @{@"season_number": @"2", @"overview": @""}, @"x"]});
-        assert(sp.count == 1 && [sp[@1] isEqualToString:@"Résumé"] && ParseXtreamSeasons(@{@"seasons": @{}}).count == 0 && ParseXtreamSeasons(nil).count == 0);
         NSDictionary *ts = ParseTMDBSeason(@{@"episodes": @[@{@"episode_number": @1, @"overview": @"Synopsis TMDB", @"still_path": @"/a.jpg", @"runtime": @50},
                                                             @{@"episode_number": @2, @"overview": @" ", @"still_path": [NSNull null], @"runtime": @0}]});
         assert(ts.count == 1 && [ts[@1][@"plot"] isEqualToString:@"Synopsis TMDB"] && [[ts[@1][@"image"] absoluteString] isEqualToString:@"https://image.tmdb.org/t/p/w300/a.jpg"] && [ts[@1][@"duration"] integerValue] == 3000);

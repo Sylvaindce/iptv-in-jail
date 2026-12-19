@@ -207,18 +207,6 @@ static NSInteger EpisodeSeconds(NSDictionary *info) {
     return n;
 }
 
-NSDictionary<NSNumber *, NSString *> *ParseXtreamSeasons(id json) {
-    id list = [json isKindOfClass:NSDictionary.class] ? json[@"seasons"] : nil;
-    NSMutableDictionary *o = [NSMutableDictionary dictionary];
-    if (![list isKindOfClass:NSArray.class]) return o;
-    for (id s in list) {
-        if (![s isKindOfClass:NSDictionary.class]) continue;
-        NSString *ov = [Str(s[@"overview"]) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if (ov.length && s[@"season_number"]) o[@(Str(s[@"season_number"]).integerValue)] = ov;
-    }
-    return o;
-}
-
 NSDictionary *ParseXtreamInfo(id json) {
     id i = [json isKindOfClass:NSDictionary.class] ? json[@"info"] : nil;
     if (![i isKindOfClass:NSDictionary.class]) return nil;

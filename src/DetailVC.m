@@ -56,38 +56,6 @@ static NSString *DurationText(NSInteger secs) {
 }
 @end
 
-static UIFont *SeasonPlotFont(void) { return [UIFont systemFontOfSize:14]; }
-static const NSInteger kSeasonPlotLines = 4;
-
-// En-tête de saison : titre sur une ligne, synopsis dessous. Le textLabel par défaut tronquait le titre ("Saison 1 (…") dès qu'il portait deux lignes.
-@interface SeasonHeader : UITableViewHeaderFooterView
-@property (nonatomic, strong) UILabel *title, *plot;
-@end
-
-@implementation SeasonHeader
-- (instancetype)initWithReuseIdentifier:(NSString *)r {
-    if ((self = [super initWithReuseIdentifier:r])) {
-        _title = [UILabel new];
-        _title.font = [UIFont boldSystemFontOfSize:17];
-        _title.textColor = UIColor.whiteColor;
-        _plot = [UILabel new];
-        _plot.font = SeasonPlotFont();
-        _plot.textColor = [UIColor colorWithWhite:0.7 alpha:1];
-        _plot.numberOfLines = kSeasonPlotLines;
-        self.contentView.backgroundColor = [UIColor colorWithWhite:0.12 alpha:1];
-        [self.contentView addSubview:_title];
-        [self.contentView addSubview:_plot];
-    }
-    return self;
-}
-
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    CGFloat w = self.contentView.bounds.size.width - 48, h = self.contentView.bounds.size.height;
-    self.title.frame = CGRectMake(24, 0, w, 44);
-    self.plot.frame = CGRectMake(24, 40, w, MAX(h - 48, 0)); // hauteur donnée par heightForHeaderInSection
-}
-@end
 
 // Saisons = suites consécutives d'épisodes de même groupe (déjà triés par saison).
 static NSArray<NSArray<Channel *> *> *Seasons(NSArray<Channel *> *eps) {
@@ -247,7 +215,6 @@ static const CGFloat kHeaderHeight = 420; // hauteur de départ, ajustée ensuit
 @property (nonatomic, strong) NSURL *trailerURL;
 @property (nonatomic, copy) NSArray<NSArray<Channel *> *> *seasons;
 @property (nonatomic, strong) NSMutableSet<NSString *> *collapsed; // saisons réduites, par titre ("Saison 2")
-@property (nonatomic, copy) NSDictionary<NSNumber *, NSString *> *seasonPlots; // synopsis par numéro de saison (panel), affiché sous le titre quand la saison est dépliée
 @property (nonatomic, strong) RowCell *similarRow; // film : rangée "même catégorie" en pied de table
 @property (nonatomic, strong) NSURLSession *tmdb; // éphémère (pas de cache disque : la clé est dans l'URL), 3 connexions, annulée au départ de l'écran
 @end
@@ -398,7 +365,6 @@ static const CGFloat kHeaderHeight = 420; // hauteur de départ, ajustée ensuit
             [self.head apply:info group:self.ch.group]; [self.view setNeedsLayout];
             if (series) {
                 for (Channel *ep in eps) ep.series = self.ch;
-                self.seasonPlots = ParseXtreamSeasons(j);
                 self.seasons = Seasons(eps);
                 [self foldSeasons];
                 [self refreshResume];
@@ -464,23 +430,11 @@ static const CGFloat kHeaderHeight = 420; // hauteur de départ, ajustée ensuit
 
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return [self.collapsed containsObject:[self seasonTitle:s]] ? 0 : self.seasons[s].count; }
 
-- (NSString *)headerTitle:(NSInteger)s {
+- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s {
     return [NSString stringWithFormat:@"%@  %@  (%lu)", [self.collapsed containsObject:[self seasonTitle:s]] ? @"▸" : @"▾", [self seasonTitle:s], (unsigned long)self.seasons[s].count];
 }
 
-// Synopsis de la saison, seulement quand elle est dépliée.
-- (NSString *)seasonPlot:(NSInteger)s {
-    if ([self.collapsed containsObject:[self seasonTitle:s]]) return nil;
-    return self.seasonPlots[@(self.seasons[s].firstObject.season)];
-}
-
-- (CGFloat)tableView:(UITableView *)t heightForHeaderInSection:(NSInteger)s {
-    NSString *p = [self seasonPlot:s];
-    if (!p) return 44;
-    UIFont *f = SeasonPlotFont();
-    CGFloat h = ceil([p boundingRectWithSize:CGSizeMake(t.bounds.size.width - 48, CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:@{NSFontAttributeName: f} context:nil].size.height);
-    return 44 + MIN(h, kSeasonPlotLines * ceil(f.lineHeight)) + 8;
-}
+- (CGFloat)tableView:(UITableView *)t heightForHeaderInSection:(NSInteger)s { return 44; }
 
 // À l'ouverture : seules restent dépliées les saisons d'un épisode de l'historique, sinon la première (hors saison 0, les bonus).
 - (void)foldSeasons {
@@ -502,29 +456,12 @@ static const CGFloat kHeaderHeight = 420; // hauteur de départ, ajustée ensuit
     [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:s] withRowAnimation:UITableViewRowAnimationNone];
 }
 
-// Appui long : le synopsis en entier (l'en-tête le coupe à 4 lignes).
-- (void)showSeasonPlot:(UILongPressGestureRecognizer *)g {
-    NSInteger s = g.view.tag - 1;
-    if (g.state != UIGestureRecognizerStateBegan || s < 0 || s >= (NSInteger)self.seasons.count) return;
-    NSString *plot = self.seasonPlots[@(self.seasons[s].firstObject.season)];
-    if (!plot) return;
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:[self seasonTitle:s] message:plot preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentViewController:a animated:YES completion:nil];
-}
-
-- (UIView *)tableView:(UITableView *)t viewForHeaderInSection:(NSInteger)s {
-    SeasonHeader *h = [t dequeueReusableHeaderFooterViewWithIdentifier:@"s"] ?: [[SeasonHeader alloc] initWithReuseIdentifier:@"s"];
+- (void)tableView:(UITableView *)t willDisplayHeaderView:(UIView *)v forSection:(NSInteger)s {
+    UITableViewHeaderFooterView *h = (UITableViewHeaderFooterView *)v;
     h.tag = s + 1; // la vue est réutilisée : le numéro de saison suit
-    if (!h.gestureRecognizers.count) {
-        [h addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleSeason:)]];
-        [h addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(showSeasonPlot:)]];
-    }
-    h.title.text = [self headerTitle:s];
-    NSString *plot = [self seasonPlot:s];
-    h.plot.text = plot;
-    h.plot.hidden = !plot;
-    return h;
+    if (!h.gestureRecognizers.count) [h addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleSeason:)]];
+    h.textLabel.textColor = UIColor.whiteColor;
+    h.contentView.backgroundColor = [UIColor colorWithWhite:0.12 alpha:1];
 }
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
