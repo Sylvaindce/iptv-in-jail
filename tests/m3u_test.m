@@ -197,6 +197,19 @@ int main(void) {
         assert(ResumePosition(film) == 0 && !IsWatched(film));
         RememberPosition(film, 3600, 7200);
         assert(ResumePosition(film2) == 3600 && ResumeFraction(film2) == 0.5 && ResumeList().count == 1);
+        assert([ResumeList().firstObject.vodID isEqualToString:@"12"]); // la rangée "Reprendre" ouvre la fiche du film
+        {   // épisodes : une entrée par série, qui rouvre la fiche de la série
+            Channel *s = [Channel new]; s.name = @"Série"; s.seriesID = @"77";
+            Channel *e1 = [Channel new]; e1.name = @"1. Un"; e1.series = s; e1.url = [NSURL URLWithString:@"http://h/series/u/p/501.mkv"];
+            Channel *e2 = [Channel new]; e2.name = @"2. Deux"; e2.series = s; e2.url = [NSURL URLWithString:@"http://h/series/u/p/502.mkv"];
+            RememberPosition(e1, 600, 3000); RememberPosition(e2, 700, 3000);
+            NSArray *l = ResumeList();
+            assert(l.count == 2 && [[l[0] seriesID] isEqualToString:@"77"] && [[l[0] name] isEqualToString:@"Série"] && [[l[0] badges] isEqualToString:@"2. Deux"]);
+            assert(ResumePosition(e1) == 0 && ResumePosition(e2) == 700);
+            RememberPosition(e2, 2900, 3000); // fini : l'entrée de la série disparaît
+            assert(ResumeList().count == 1);
+            SetWatched(e2, NO); // la suite du test attend la liste "vu" sans cet épisode
+        }
         RememberPosition(film, 100, 30);                        // durée < 60 s : ignoré (direct)
         assert(ResumePosition(film) == 3600);
         RememberPosition(film, 7000, 7200);                     // >= 95 % : vu, plus rien à reprendre

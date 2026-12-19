@@ -79,7 +79,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
 @property (nonatomic) NSInteger secs;
 @property (nonatomic) CGFloat fitHeight; // hauteur nécessaire, calculée par layoutSubviews
 @property (nonatomic, strong) UISegmentedControl *picker;
-@property (nonatomic, strong) UIButton *play, *restart, *trailer, *critic;
+@property (nonatomic, strong) UIButton *play, *resumeBtn, *trailer, *critic;
 @end
 
 @implementation DetailHeader
@@ -111,11 +111,11 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
         _credits.numberOfLines = 3;
         _picker = PlayerPicker();
         _play = Pill(@"▶  Lecture", YES);
-        _restart = Pill(@"Depuis le début", NO);
+        _resumeBtn = Pill(@"Reprendre la lecture", NO);
         _trailer = Pill(@"Bande-annonce", NO);
         _trailer.hidden = YES; // tant que le panel n'a pas fourni de lien
         _critic = Pill(@"SensCritique", NO);
-        for (UIView *v in @[_backdrop, _poster, _titleL, _meta, _plot, _credits, _picker, _play, _restart, _trailer, _critic]) [self addSubview:v];
+        for (UIView *v in @[_backdrop, _poster, _titleL, _meta, _plot, _credits, _picker, _play, _resumeBtn, _trailer, _critic]) [self addSubview:v];
     }
     return self;
 }
@@ -139,7 +139,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
     self.picker.frame = CGRectMake(x, y, MIN(tw, 300), 30);
     y += 42;
     self.play.frame = CGRectMake(x, y, [self.play intrinsicContentSize].width, 38);
-    self.restart.frame = CGRectMake(CGRectGetMaxX(self.play.frame) + 12, y, [self.restart intrinsicContentSize].width, 38);
+    self.resumeBtn.frame = CGRectMake(CGRectGetMaxX(self.play.frame) + 12, y, [self.resumeBtn intrinsicContentSize].width, 38);
     if (!self.play.hidden) y += 46; // série : la rangée des boutons de lecture est libre
     self.trailer.frame = CGRectMake(x, y, [self.trailer intrinsicContentSize].width, 38);
     CGFloat cx = self.trailer.hidden ? x : CGRectGetMaxX(self.trailer.frame) + 12;
@@ -196,10 +196,10 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
 
 // Série : pas de bouton, les épisodes sont dessous.
 - (void)setResume:(NSTimeInterval)pos series:(BOOL)series {
-    self.play.hidden = self.restart.hidden = series;
-    [self.play setTitle:pos > 0 ? [NSString stringWithFormat:@"▶  Reprendre à %@", TimeText(pos)] : @"▶  Lecture" forState:UIControlStateNormal];
+    self.play.hidden = self.resumeBtn.hidden = series;
+    [self.play setTitle:pos > 0 ? @"▶  Recommencer" : @"▶  Lecture" forState:UIControlStateNormal]; // à côté : "Reprendre la lecture" (la position est dans la liste des épisodes et la rangée Reprendre)
     [self.play sizeToFit];
-    self.restart.hidden = series || pos <= 0;
+    self.resumeBtn.hidden = series || pos <= 0;
     [self setNeedsLayout];
 }
 
@@ -245,8 +245,8 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
     self.head = [[DetailHeader alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, kHeaderHeight)];
     self.head.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [self.head fill:self.ch];
-    [self.head.play addTarget:self action:@selector(playResume) forControlEvents:UIControlEventTouchUpInside];
-    [self.head.restart addTarget:self action:@selector(playFromStart) forControlEvents:UIControlEventTouchUpInside];
+    [self.head.play addTarget:self action:@selector(playFromStart) forControlEvents:UIControlEventTouchUpInside];
+    [self.head.resumeBtn addTarget:self action:@selector(playResume) forControlEvents:UIControlEventTouchUpInside];
     [self.head.trailer addTarget:self action:@selector(openTrailer) forControlEvents:UIControlEventTouchUpInside];
     [self.head.critic addTarget:self action:@selector(openCritic) forControlEvents:UIControlEventTouchUpInside];
     self.tableView.tableHeaderView = self.head;
@@ -314,6 +314,7 @@ static const CGFloat kHeaderHeight = 390; // hauteur de départ, ajustée ensuit
             self.trailerURL = info[@"trailer"];
             [self.head apply:info group:self.ch.group]; [self.view setNeedsLayout];
             if (series) {
+                for (Channel *ep in eps) ep.series = self.ch;
                 self.seasons = Seasons(eps);
                 [self setMessage:eps.count ? nil : (err.localizedDescription ?: @"Aucun épisode trouvé pour cette série.")];
                 [self.tableView reloadData];

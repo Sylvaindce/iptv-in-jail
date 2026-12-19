@@ -194,9 +194,9 @@ void PlayChannel(UIViewController *from, Channel *ch, BOOL resume) { if (ch) Pla
 void PlayQueue(UIViewController *from, NSArray<Channel *> *queue, NSInteger i, BOOL resume) {
     Channel *ch = i >= 0 && i < (NSInteger)queue.count ? queue[i] : nil;
     if (!ch.url) return;
-    // VLC : choisi dans les réglages, ou obligatoire pour un format que AVPlayer ne lit pas. Absent, on retombe sur le lecteur intégré.
+    // VLC seulement si choisi dans les réglages (absent, on retombe sur le lecteur intégré). Un mkv/avi passe alors en HLS ; s'il échoue, l'alerte propose VLC.
     NSURL *v = VLCURL(ch.url);
-    if ((UseVLC() || !IsNative(ch.url)) && [UIApplication.sharedApplication canOpenURL:v]) { [UIApplication.sharedApplication openURL:v options:@{} completionHandler:nil]; return; }
+    if (UseVLC() && [UIApplication.sharedApplication canOpenURL:v]) { [UIApplication.sharedApplication openURL:v options:@{} completionHandler:nil]; return; }
     PlayerVC *p = [PlayerVC new];
     p.channel = ch;
     p.queue = queue;

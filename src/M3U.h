@@ -16,6 +16,7 @@
 @property (nonatomic, copy) NSString *key;     // nom sans casse ni accents, pour la recherche (rempli par Library)
 @property (nonatomic) NSInteger duration;       // épisode : durée en secondes, 0 si inconnue
 @property (nonatomic) NSInteger season, episode; // épisode : saison et numéro (0 si inconnus)
+@property (nonatomic, strong) Channel *series;  // épisode : la série dont il vient (posée par DetailVC), pour l'historique
 @property (nonatomic, copy) NSString *aired;    // épisode : date de diffusion "16/10/2023", nil si inconnue
 @property (nonatomic) NSInteger added;          // film / série Xtream : date d'ajout (timestamp), 0 si inconnue
 @end

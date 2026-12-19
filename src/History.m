@@ -24,9 +24,12 @@ void RememberPosition(Channel *ch, double pos, double dur) {
     if (!ch.url || !isfinite(pos) || !isfinite(dur) || dur < 60) return; // direct : durée indéfinie
     NSMutableArray *h = [[Defaults() arrayForKey:kHistory] mutableCopy] ?: [NSMutableArray array];
     NSString *u = ch.url.absoluteString, *key = MediaKey(u);
-    for (NSDictionary *d in [h copy]) if (SameMedia(d, key)) [h removeObject:d];
+    NSString *sid = ch.series.seriesID;
+    for (NSDictionary *d in [h copy]) if (SameMedia(d, key) || (sid && [d[@"sid"] isEqualToString:sid])) [h removeObject:d]; // une série = une seule entrée : son dernier épisode
     if (pos >= 30 && pos < dur * 0.95) { // début ou fin de film : rien à reprendre
-        [h insertObject:@{@"url": u, @"name": ch.name ?: @"", @"image": ch.image.absoluteString ?: @"", @"pos": @(pos), @"dur": @(dur)} atIndex:0];
+        NSMutableDictionary *e = [@{@"url": u, @"name": ch.name ?: @"", @"image": ch.image.absoluteString ?: @"", @"pos": @(pos), @"dur": @(dur)} mutableCopy];
+        if (sid) { e[@"sid"] = sid; e[@"sname"] = ch.series.name ?: @""; e[@"simage"] = ch.series.image.absoluteString ?: @""; }
+        [h insertObject:e atIndex:0];
         if (h.count > kHistoryMax) [h removeObjectsInRange:NSMakeRange(kHistoryMax, h.count - kHistoryMax)];
     }
     [Defaults() setObject:h forKey:kHistory];
@@ -73,6 +76,14 @@ double ResumeFraction(Channel *ch) {
 
 NSTimeInterval ResumePosition(Channel *ch) { return [Entry(ch)[@"pos"] doubleValue]; }
 
+// Film Xtream : l'identifiant du flux est celui de get_vod_info.
+static NSRegularExpression *VODRegex(void) {
+    static NSRegularExpression *re;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ re = [NSRegularExpression regularExpressionWithPattern:@"/movie/[^/]+/[^/]+/(\\d+)\\.[A-Za-z0-9]+$" options:0 error:nil]; });
+    return re;
+}
+
 NSArray<Channel *> *ResumeList(void) {
     NSMutableArray *out = [NSMutableArray array];
     for (NSDictionary *d in [Defaults() arrayForKey:kHistory]) {
@@ -81,6 +92,14 @@ NSArray<Channel *> *ResumeList(void) {
         c.url = [NSURL URLWithString:d[@"url"]];
         c.image = [d[@"image"] length] ? [NSURL URLWithString:d[@"image"]] : nil;
         c.group = @"";
+        NSTextCheckingResult *m = [VODRegex() firstMatchInString:d[@"url"] options:0 range:NSMakeRange(0, [d[@"url"] length])];
+        if (m) c.vodID = [d[@"url"] substringWithRange:[m rangeAtIndex:1]]; // un film rouvre sa fiche
+        if ([d[@"sid"] length]) { // un épisode : la fiche de sa série, avec l'épisode en sous-titre ; sans identifiant (ancienne entrée) il se lance directement
+            c.seriesID = d[@"sid"];
+            c.name = [d[@"sname"] length] ? d[@"sname"] : c.name;
+            c.image = [d[@"simage"] length] ? [NSURL URLWithString:d[@"simage"]] : c.image;
+            c.badges = d[@"name"];
+        }
         if (c.url) [out addObject:c];
     }
     return out;

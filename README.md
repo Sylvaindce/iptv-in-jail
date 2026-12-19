@@ -59,7 +59,7 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
   unique. Les films ont aussi un filtre par extension de fichier (mp4, mkv…), pratique pour tester un format.
 - **Fusion des versions** : « TF1 SD / HD / FHD » ou « Film (HD) / Film (4K) » forment une seule ligne ou affiche. Un appui long
   (ou un tap, pour un film ou une série) propose le choix de la version.
-- **Fiche film / série** : affiche, synopsis, année, note, durée, genre, réalisateur et distribution (si le panel les donne), décor, boutons *Lecture* et *Depuis le début*. Pour une série, les épisodes
+- **Fiche film / série** : affiche, synopsis, année, note, durée, genre, réalisateur et distribution (si le panel les donne), décor, boutons *Lecture* (ou *Recommencer* et *Reprendre la lecture* si une lecture est entamée). Pour une série, les épisodes
   sont regroupés par saison, avec vignette, durée, date de diffusion, note et synopsis quand le panel les fournit (le nom de la série et la
   qualité répétés devant chaque titre sont retirés). Avec une clé API **TMDB** saisie dans Paramètres (facultative, gratuite sur themoviedb.org),
   les synopsis, vignettes et durées manquants des épisodes, et le synopsis, la durée et le genre manquants d'un film, sont complétés depuis TMDB
@@ -69,7 +69,7 @@ Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) 
 - Lecteur intégré (`AVPlayerViewController`) avec Picture-in-Picture, ou **VLC** si l'application est installée.
 - **Bande-annonce et SensCritique** : sur la fiche d'un film ou d'une série, « Bande-annonce » ouvre le lien YouTube fourni par le panel
   (le bouton n'apparaît que s'il en fournit un) et « SensCritique » ouvre la recherche du site avec le titre (pas d'API : il faut taper sur le bon résultat).
-- **Reprise** : la position est enregistrée toutes les 10 secondes (20 titres gardés). Le bouton devient « Reprendre à mm:ss ».
+- **Reprise** : la position est enregistrée toutes les 10 secondes (20 titres gardés). Dans la rangée « Reprendre la lecture » de l'accueil, un film ou une série rouvre sa fiche (pour une série, une seule carte avec le dernier épisode regardé en sous-titre ; boutons *Recommencer* / *Reprendre la lecture* pour un film).
 - **Vu** : un film ou un épisode passe en « vu » à 95 % avec le lecteur intégré (coche sur l'affiche, « ✓ » devant l'épisode). On peut aussi
   le marquer à la main (bouton « Marquer vu » d'un film, balayage vers la gauche sur un épisode). Une barre rouge sous l'affiche montre la
   progression d'une lecture entamée. À la fin d'un épisode, le lecteur propose le suivant. VLC n'est pas suivi : pour les mkv, marquage manuel seulement.
@@ -152,7 +152,7 @@ Le choix se fait dans **Paramètres** (pied de page) et sur chaque fiche.
 | Reprise de lecture | oui | non suivie |
 
 AVPlayer ne lit pas mkv ni avi : pour ces films, l'application demande au panel sa sortie HLS (`.m3u8`). Ce n'est pas
-proposé par tous les fournisseurs. Dans ce cas, utilisez VLC.
+proposé par tous les fournisseurs. Dans ce cas, l'alerte d'erreur propose « Ouvrir dans VLC » (VLC n'est jamais lancé tout seul : seul le réglage le décide).
 
 VLC est lancé par `vlc-x-callback://` (déclaré dans `LSApplicationQueriesSchemes`). S'il n'est pas installé, le choix est
 désactivé (« VLC (absent) »).
