@@ -6,7 +6,7 @@ Client IPTV pour iPad jailbreakés sous **iOS 12** (jailbreak rootful) et **iOS 
 accueil avec bannière et rangées, chaînes en direct, films, séries, reprise de lecture.
 
 Application Objective-C (UIKit, ARC) construite avec [Theos](https://theos.dev) et distribuée en paquet `.deb`
-(`com.sylvaindce.iptv-in-jail`) via un dépôt Sileo / Zebra.
+(`com.sylvaindce.iptv-in-jail`) via un dépôt Sileo / Zebra, et aussi en **`.ipa`** (TrollStore, AltStore, Sideloadly : voir Installation).
 
 **Version actuelle : 0.4.45**
 
