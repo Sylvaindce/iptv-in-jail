@@ -65,6 +65,8 @@ void ApplyTMDBSeason(NSArray<Channel *> *eps, NSInteger season, NSDictionary<NSN
 // `json` : réponse de get_vod_info ou get_series_info. Retourne @{plot, rating, backdrop (NSURL), trailer (NSURL), duration (NSNumber, secondes), genre, tmdb (identifiant, chaîne)} (clés absentes si vides),
 // ou nil si la réponse n'a pas de bloc "info".
 NSDictionary *ParseXtreamInfo(id json);
+// Réponse de get_series_info : @{numéro de saison (NSNumber) : synopsis de la saison} (saisons sans synopsis absentes).
+NSDictionary<NSNumber *, NSString *> *ParseXtreamSeasons(id json);
 // Clé "trailer" (NSURL YouTube) en plus si le panel en fournit un. SearchTitle : "FR - Titre (2020) [4K]" -> "Titre".
 NSString *SearchTitle(NSString *name);
 

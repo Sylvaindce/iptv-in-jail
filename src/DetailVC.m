@@ -214,6 +214,7 @@ static const CGFloat kHeaderHeight = 420; // hauteur de départ, ajustée ensuit
 @property (nonatomic, strong) NSURL *trailerURL;
 @property (nonatomic, copy) NSArray<NSArray<Channel *> *> *seasons;
 @property (nonatomic, strong) NSMutableSet<NSString *> *collapsed; // saisons réduites, par titre ("Saison 2")
+@property (nonatomic, copy) NSDictionary<NSNumber *, NSString *> *seasonPlots; // synopsis par numéro de saison (panel), affiché sous le titre quand la saison est dépliée
 @property (nonatomic, strong) RowCell *similarRow; // film : rangée "même catégorie" en pied de table
 @property (nonatomic, strong) NSURLSession *tmdb; // éphémère (pas de cache disque : la clé est dans l'URL), 3 connexions, annulée au départ de l'écran
 @end
@@ -364,6 +365,7 @@ static const CGFloat kHeaderHeight = 420; // hauteur de départ, ajustée ensuit
             [self.head apply:info group:self.ch.group]; [self.view setNeedsLayout];
             if (series) {
                 for (Channel *ep in eps) ep.series = self.ch;
+                self.seasonPlots = ParseXtreamSeasons(j);
                 self.seasons = Seasons(eps);
                 [self foldSeasons];
                 [self refreshResume];
@@ -433,6 +435,23 @@ static const CGFloat kHeaderHeight = 420; // hauteur de départ, ajustée ensuit
     return [NSString stringWithFormat:@"%@  %@  (%lu)", [self.collapsed containsObject:[self seasonTitle:s]] ? @"▸" : @"▾", [self seasonTitle:s], (unsigned long)self.seasons[s].count];
 }
 
+static UIFont *SeasonPlotFont(void) { return [UIFont systemFontOfSize:14]; }
+static const NSInteger kSeasonPlotLines = 4;
+
+// Synopsis de la saison, seulement quand elle est dépliée.
+- (NSString *)seasonPlot:(NSInteger)s {
+    if ([self.collapsed containsObject:[self seasonTitle:s]]) return nil;
+    return self.seasonPlots[@(self.seasons[s].firstObject.season)];
+}
+
+- (CGFloat)tableView:(UITableView *)t heightForHeaderInSection:(NSInteger)s {
+    NSString *p = [self seasonPlot:s];
+    if (!p) return 44;
+    UIFont *f = SeasonPlotFont();
+    CGFloat h = ceil([p boundingRectWithSize:CGSizeMake(t.bounds.size.width - 48, CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:@{NSFontAttributeName: f} context:nil].size.height);
+    return 44 + MIN(h, kSeasonPlotLines * ceil(f.lineHeight)) + 8;
+}
+
 // À l'ouverture : seules restent dépliées les saisons d'un épisode de l'historique, sinon la première (hors saison 0, les bonus).
 - (void)foldSeasons {
     NSMutableSet<NSString *> *open = [NSMutableSet set];
@@ -457,7 +476,13 @@ static const CGFloat kHeaderHeight = 420; // hauteur de départ, ajustée ensuit
     UITableViewHeaderFooterView *h = (UITableViewHeaderFooterView *)v;
     h.tag = s + 1; // la vue est réutilisée : le numéro de saison suit
     if (!h.gestureRecognizers.count) [h addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleSeason:)]];
-    h.textLabel.textColor = UIColor.whiteColor;
+    NSString *plot = [self seasonPlot:s];
+    NSMutableAttributedString *a = [[NSMutableAttributedString alloc] initWithString:[self tableView:t titleForHeaderInSection:s]
+        attributes:@{NSFontAttributeName: [UIFont boldSystemFontOfSize:17], NSForegroundColorAttributeName: UIColor.whiteColor}];
+    if (plot) [a appendAttributedString:[[NSAttributedString alloc] initWithString:[@"\n" stringByAppendingString:plot]
+        attributes:@{NSFontAttributeName: SeasonPlotFont(), NSForegroundColorAttributeName: [UIColor colorWithWhite:0.7 alpha:1]}]];
+    h.textLabel.numberOfLines = 1 + kSeasonPlotLines;
+    h.textLabel.attributedText = a;
     h.contentView.backgroundColor = [UIColor colorWithWhite:0.12 alpha:1];
 }
 
